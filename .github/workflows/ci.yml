@@ -66,6 +66,8 @@ jobs:
         run: pytest -q tests/test_connectors.py
       - name: Run AROS cross-platform genericity test
         run: pytest -q tests/test_genericity.py
+      - name: Verify generic production package excludes test simulators
+        run: python -c "from pathlib import Path; p=Path('src/aros_mvp'); assert not list(p.rglob('*simulator*')); assert (p/'adaptation'/'normalization.py').is_file()"
       - name: Run AROS v0.12 unhappy-path runtime tests
         run: pytest -q tests/test_runtime_unhappy.py
       - name: Run AROS v0.12 observe-only runtime demo
