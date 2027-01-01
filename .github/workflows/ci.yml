@@ -26,3 +26,5 @@ jobs:
         run: pytest -q
       - name: Run deterministic demo
         run: python -m aros_mvp.cli --output artifacts/aros-episode.json
+      - name: Run 100-episode policy benchmark
+        run: python -m aros_mvp.benchmark --episodes 100 --seed 2027 --output artifacts/benchmark-100.json
