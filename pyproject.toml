@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aros-autonomous-mvp"
-version = "0.1.0"
-description = "Simulation-first Autonomous Reliability Operating System MVP"
+version = "0.13.0"
+description = "Simulation-first Autonomous Reliability Operating System with generic enterprise connector contracts"
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
@@ -23,7 +23,3 @@ aros-v09 = "aros_mvp.v09:main"
 aros-v10 = "aros_mvp.v10:main"
 aros-v11 = "aros_mvp.v11:main"
 aros-runtime = "aros_mvp.runtime_cli:main"
-
-[tool.pytest.ini_options]
-pythonpath = ["src"]
-testpaths = ["tests"]
