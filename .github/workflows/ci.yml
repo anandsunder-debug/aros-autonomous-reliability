@@ -58,6 +58,18 @@ jobs:
           name: aros-v11-evaluation
           path: artifacts/aros-v11-evaluation.json
           if-no-files-found: error
+      - name: Run AROS v0.12 runtime foundation tests
+        run: pytest -q tests/test_runtime.py
+      - name: Run AROS v0.12 observe-only runtime demo
+        run: python -m aros_mvp.runtime_cli --database artifacts/aros-runtime.db --output artifacts/aros-runtime-cycle.json
+      - name: Upload AROS v0.12 runtime evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-v12-runtime
+          path: |
+            artifacts/aros-runtime-cycle.json
+            artifacts/aros-runtime.db
+          if-no-files-found: error
       - name: Run NSS schema compression tests
         run: pytest -q tests/test_neural_schema.py
       - name: Run MIG adapter contract tests
