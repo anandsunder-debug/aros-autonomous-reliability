@@ -102,11 +102,12 @@ def _episode(rng: np.random.Generator, cfg: FaultCorpusConfig,
     root = int(rng.integers(0, n)) if has_fault else -1
     injection = int(rng.integers(max(4, steps // 6), max(5, (steps * 2) // 3))) if has_fault else -1
     stress = np.zeros(n, dtype=np.float32)
-    if has_fault:
-        stress[root] = float(rng.uniform(0.35, 0.65))
+    fault_severity = float(rng.uniform(0.35, 0.65)) if has_fault else 0.0
 
     incoming_degree = np.maximum(adjacency.sum(axis=0), 1.0)
     for t in range(steps):
+        if has_fault and t == injection:
+            stress[root] = fault_severity
         if has_fault and t >= injection:
             if fault_type == "cpu_saturation":
                 stress[root] = min(1.0, stress[root] + 0.025)
@@ -131,6 +132,19 @@ def _episode(rng: np.random.Generator, cfg: FaultCorpusConfig,
         saturation = np.clip(base + 0.82 * stress + noise[:, 3], 0, 1.5)
         queue = np.clip(base + 0.78 * stress + noise[:, 4], 0, 1.5)
         cpu = np.clip(base + 0.86 * stress + noise[:, 5], 0, 1.5)
+        if has_fault and t >= injection:
+            if fault_type == "cpu_saturation":
+                cpu[root] = min(1.5, cpu[root] + 0.22)
+                saturation[root] = min(1.5, saturation[root] + 0.18)
+            elif fault_type == "latency_injection":
+                latency[root] = min(1.5, latency[root] + 0.30)
+            elif fault_type == "packet_loss":
+                errors[root] = min(1.0, errors[root] + 0.28)
+                latency[root] = min(1.5, latency[root] + 0.10)
+            elif fault_type == "queue_buildup":
+                queue[root] = min(1.5, queue[root] + 0.30)
+            # Dependency degradation is expressed through graph propagation.
+
         telemetry[t] = np.stack([latency, traffic, errors, saturation, queue, cpu], axis=-1)
 
     # Independent per-channel missingness. The mask, not a magic numeric value,
