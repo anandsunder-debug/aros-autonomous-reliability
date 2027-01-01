@@ -32,3 +32,14 @@ def test_aros_does_not_intervene_on_healthy_controls():
 def test_no_action_never_intervenes():
     scenarios = build_scenarios(20, 2027)
     assert all(run_scenario(s, "no_action")["action_count"] == 0 for s in scenarios)
+
+
+def test_seed_2027_reference_results_are_reproducible_and_bounded():
+    report = run_benchmark(100, 2027)
+    metrics = {row["policy"]: row for row in report["summary"]}
+    assert metrics["aros"]["fault_recovery_rate"] == 1.0
+    assert metrics["aros"]["healthy_false_intervention_rate"] == 0.0
+    assert metrics["aros"]["prediction_coverage"] == 1.0
+    assert metrics["fixed_threshold"]["median_recovery_tick"] > metrics["aros"]["median_recovery_tick"]
+    assert metrics["no_action"]["fault_recovery_rate"] == 0.0
+    assert metrics["random_intervention"]["healthy_false_intervention_rate"] == 1.0
