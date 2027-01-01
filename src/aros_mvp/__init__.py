@@ -1,2 +1,2 @@
-"""Simulation-first Autonomous Reliability Operating System MVP."""
-__version__ = "0.1.0"
+"""Simulation-first Autonomous Reliability Operating System."""
+__version__ = "0.13.0"
