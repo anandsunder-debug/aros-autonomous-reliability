@@ -1,0 +1,44 @@
+{
+  "product": "AROS",
+  "component": "simulation-first autonomous reliability MVP",
+  "scenario": "worker saturation and queue-driven service degradation",
+  "fault_onset_tick": 4,
+  "prediction": {
+    "predicted_fault_tick": 4,
+    "recorded_tick": 2,
+    "basis": "queue_depth>=30 and latency_ms>=120"
+  },
+  "timeline": [
+    {"tick":1,"latency_ms":85.0,"error_rate":0.001,"queue_depth":18,"replicas":2,"action":"none"},
+    {"tick":2,"latency_ms":135.0,"error_rate":0.001,"queue_depth":36,"replicas":2,"action":"none"},
+    {"tick":3,"latency_ms":185.0,"error_rate":0.001,"queue_depth":55,"replicas":2,"action":"none"},
+    {"tick":4,"latency_ms":105.0,"error_rate":0.0072,"queue_depth":19,"replicas":3,"action":"scale_worker_one_replica"},
+    {"tick":5,"latency_ms":98.0,"error_rate":0.001,"queue_depth":16,"replicas":3,"action":"none"},
+    {"tick":6,"latency_ms":91.0,"error_rate":0.001,"queue_depth":13,"replicas":3,"action":"none"},
+    {"tick":7,"latency_ms":84.0,"error_rate":0.001,"queue_depth":10,"replicas":3,"action":"none"},
+    {"tick":8,"latency_ms":77.0,"error_rate":0.001,"queue_depth":7,"replicas":3,"action":"none"},
+    {"tick":9,"latency_ms":70.0,"error_rate":0.001,"queue_depth":4,"replicas":3,"action":"none"},
+    {"tick":10,"latency_ms":63.0,"error_rate":0.001,"queue_depth":2,"replicas":3,"action":"none"}
+  ],
+  "audit": {
+    "fault_independently_observed": true,
+    "prediction_recorded_before_fault": true,
+    "prediction_lead_ticks": 2,
+    "forecast_error_ticks": 0,
+    "claimed_actions": 1,
+    "independently_confirmed_actions": 1,
+    "missing_action_receipts": [],
+    "recovery_independently_confirmed": true,
+    "recovery_confirmed_at_tick": 7,
+    "ledger_integrity": true,
+    "integrity_pass": true,
+    "evidence_authority": "INDEPENDENT_SIMULATOR_EVALUATOR"
+  },
+  "limitations": [
+    "Synthetic deterministic scenario; not a production incident.",
+    "Single scenario and one run; no statistical generalization.",
+    "Agent and evaluator are logically separated in code but not OS/container isolated.",
+    "No production integrations or production actuation.",
+    "Policy uses a transparent heuristic, not a learned model."
+  ]
+}
