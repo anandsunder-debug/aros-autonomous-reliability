@@ -48,6 +48,16 @@ jobs:
           name: aros-v10-evaluation
           path: artifacts/aros-v10-evaluation.json
           if-no-files-found: error
+      - name: Run AROS v0.11 adversarial evaluation tests
+        run: pytest -q tests/test_v11.py
+      - name: Run AROS v0.11 held-out evaluation
+        run: python -m aros_mvp.v11 --episodes 100 --heldout-seeds 19139 20143 21149 --topology-sizes 20 50 --topology-families layered hub --action-budgets 1 2 --output artifacts/aros-v11-evaluation.json
+      - name: Upload AROS v0.11 evaluation
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-v11-evaluation
+          path: artifacts/aros-v11-evaluation.json
+          if-no-files-found: error
       - name: Run NSS schema compression tests
         run: pytest -q tests/test_neural_schema.py
       - name: Run MIG adapter contract tests
