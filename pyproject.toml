@@ -18,7 +18,8 @@ aros-adversarial = "aros_mvp.adversarial:main"
 aros-v04 = "aros_mvp.v04:main"
 aros-v05 = "aros_mvp.v05:main"
 aros-v07 = "aros_mvp.v07:main"
-aros-mig-simulation = "aros_mvp.mig_simulation:main"\naros-v09 = "aros_mvp.v09:main"
+aros-mig-simulation = "aros_mvp.mig_simulation:main"
+aros-v09 = "aros_mvp.v09:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
