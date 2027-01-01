@@ -34,6 +34,14 @@ jobs:
         run: python -m aros_mvp.v04 --episodes 100 --heldout-seeds 6101 7103 8107 --output artifacts/aros-v04-100.json
       - name: Run AROS v0.5 topology evaluation
         run: python -m aros_mvp.v05 --episodes 100 --heldout-seeds 9203 10211 11213 --topology-size 30 --output artifacts/aros-v05-100.json
+      - name: Run AROS v0.7 predictive and adaptive evaluation
+        run: python -m aros_mvp.v07 --episodes 100 --calibration-seed 2027 --heldout-seeds 13101 14103 15107 --topology-size 30 --output artifacts/aros-v07-100.json
+      - name: Upload AROS v0.7 predictive and adaptive report
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-v07-100
+          path: artifacts/aros-v07-100.json
+          if-no-files-found: error
       - name: Upload AROS v0.5 topology report
         uses: actions/upload-artifact@v4
         with:
