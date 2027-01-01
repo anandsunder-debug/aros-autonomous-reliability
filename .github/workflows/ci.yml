@@ -64,6 +64,8 @@ jobs:
         run: pytest -q tests/test_runtime.py
       - name: Run AROS v0.13 generic connector conformance tests
         run: pytest -q tests/test_connectors.py
+      - name: Run AROS cross-platform genericity test
+        run: pytest -q tests/test_genericity.py
       - name: Run AROS v0.12 unhappy-path runtime tests
         run: pytest -q tests/test_runtime_unhappy.py
       - name: Run AROS v0.12 observe-only runtime demo
