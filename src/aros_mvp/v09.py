@@ -121,7 +121,8 @@ def execute_plan(plan: dict, provider: ActionProvider) -> dict:
             failed = {"target": action["target"], "action": action["action"],
                       "error": "provider_non_execution", "status": receipt.status}
             break
-    return {"status": "PARTIAL" if failed and receipts else ("FAILED" if failed else "DISPATCHED"),
+    executed_count = sum(1 for receipt in receipts if receipt.get("status") == "executed")
+    return {"status": "PARTIAL" if failed and executed_count else ("FAILED" if failed else "DISPATCHED"),
             "receipts": receipts, "failure": failed,
             "claimed_recovery": False,
             "recovery_authority": "AREIL independent evaluator only"}
