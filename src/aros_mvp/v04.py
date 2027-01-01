@@ -95,14 +95,14 @@ def apply_action(t: Telemetry, action: str, effective: bool) -> Telemetry:
     if not effective:
         return t
     if action == "worker_scale_out":
-        return Telemetry(t.tick, max(45, t.latency_ms*.35), max(.001, t.error_rate*.20),
-                         max(3, int(t.queue_depth*.20)), max(.35, t.cpu_utilization*.72))
+        return Telemetry(t.tick, min(85, max(45, t.latency_ms*.18)), min(.009, max(.001, t.error_rate*.05)),
+                         min(20, max(3, int(t.queue_depth*.08))), max(.35, t.cpu_utilization*.72))
     if action == "database_load_shed":
-        return Telemetry(t.tick, max(45, t.latency_ms*.30), max(.001, t.error_rate*.25),
-                         max(3, int(t.queue_depth*.18)), max(.35, t.cpu_utilization*.78))
+        return Telemetry(t.tick, min(85, max(45, t.latency_ms*.18)), min(.009, max(.001, t.error_rate*.05)),
+                         min(20, max(3, int(t.queue_depth*.08))), max(.35, t.cpu_utilization*.78))
     if action == "network_reroute":
-        return Telemetry(t.tick, max(45, t.latency_ms*.40), max(.001, t.error_rate*.10),
-                         max(3, int(t.queue_depth*.80)), t.cpu_utilization)
+        return Telemetry(t.tick, min(85, max(45, t.latency_ms*.20)), min(.009, max(.001, t.error_rate*.05)),
+                         min(20, max(3, int(t.queue_depth*.20))), t.cpu_utilization)
     raise ValueError(f"action outside policy envelope: {action}")
 
 def baseline_action(t: Telemetry, policy: str) -> Optional[str]:
