@@ -38,6 +38,16 @@ jobs:
         run: pytest -q tests/test_v09.py
       - name: Run AROS v0.9 plan example
         run: python -m aros_mvp.v09 --output artifacts/aros-v09-plan.json
+      - name: Run AROS v0.10 structural intelligence tests
+        run: pytest -q tests/test_v10.py
+      - name: Run AROS v0.10 held-out evaluation
+        run: python -m aros_mvp.v10 --episodes 100 --heldout-seeds 16127 17129 18131 --topology-sizes 20 50 --action-budgets 1 2 3 --output artifacts/aros-v10-evaluation.json
+      - name: Upload AROS v0.10 evaluation
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-v10-evaluation
+          path: artifacts/aros-v10-evaluation.json
+          if-no-files-found: error
       - name: Run NSS schema compression tests
         run: pytest -q tests/test_neural_schema.py
       - name: Run MIG adapter contract tests
