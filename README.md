@@ -37,3 +37,16 @@ This is not production-ready autonomous remediation. It is one synthetic scenari
 - `tests/`: end-to-end and integrity checks.
 
 The original SNO/SRI repository is not modified by this package. Integrate it as a separately reviewed subsystem after the tests and evidence boundary are accepted.
+
+
+## Seeded benchmark milestone
+
+Run a 100-scenario cohort (80 fault scenarios, 20 healthy controls) against four policies:
+
+```bash
+python -m aros_mvp.benchmark --episodes 100 --seed 2027 --output artifacts/benchmark-100.json
+```
+
+The benchmark replays each scenario under AROS, fixed-threshold, random-intervention and no-action policies. See [protocol](docs/benchmark-protocol.md) and [seed-2027 results](docs/benchmark-results-seed-2027.md).
+
+The reference seed produced 100% synthetic fault recovery for AROS and fixed-threshold, with median recovery at tick 4 versus tick 9; AROS had 0% false interventions on the 20 healthy controls. These are model-specific synthetic results, not production claims or evidence of general superiority.
