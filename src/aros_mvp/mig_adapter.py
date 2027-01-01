@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
-import time
+import re
 import urllib.error
 import urllib.request
 import uuid
@@ -128,6 +128,8 @@ class MIGClient:
     def invoke(self, capability: str, payload: dict[str, Any], *,
                deadline_ms: int = 5000, idempotency_key: str | None = None,
                traceparent: str | None = None) -> dict[str, Any]:
+        if not re.fullmatch(r"[a-zA-Z0-9_.-]+", capability):
+            raise MIGError("invalid capability identifier", code="MIG_INVALID_REQUEST")
         if capability not in self.config.allowed_capabilities:
             raise MIGError("capability is not allowlisted for AROS",
                            code="MIG_FORBIDDEN", retryable=False)
@@ -141,7 +143,7 @@ class MIGClient:
         })
 
     def publish(self, topic: str, payload: dict[str, Any]) -> dict[str, Any]:
-        if not topic.startswith("aros."):
+        if not re.fullmatch(r"aros\\.[a-zA-Z0-9_.-]+", topic):
             raise MIGError("AROS event topics must use the aros. namespace",
                            code="MIG_FORBIDDEN")
         return self._request("POST", "/mig/v0.1/publish/" + topic, {
