@@ -54,3 +54,11 @@ See [v0.12 runtime protocol](docs/v12-runtime-foundation.md).
 ## Existing research and integration modules
 
 The repository retains its v0.2–v0.11 benchmark/evaluation modules, Neural-Style Structural Schema and MIG v0.1 adapter/simulation integration. MIG transport interoperability is not equivalent to production actuation.
+
+
+### v0.14.1 modular generic adaptation
+- Generic normalization is isolated in `src/aros_mvp/adaptation/` (mappings and pure normalization).
+- Platform connector implementations remain separate from generic adaptation.
+- Deterministic platform simulators live only under `tests/simulators/`; they are test doubles, not production adapters.
+- `src/aros_mvp/genericity.py` is retained as a compatibility façade.
+- See `docs/v14-genericity-test.md` for boundaries and verification.
