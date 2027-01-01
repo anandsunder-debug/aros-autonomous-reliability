@@ -48,7 +48,9 @@ def build_cohort(seed: int, count: int = 100) -> list[Scenario]:
 def raw_telemetry(s: Scenario, tick: int) -> Telemetry:
     if s.fault_type is None:
         return Telemetry(tick, 58 + tick % 4 * 3, .002, 5 + tick % 7, .42)
-    age = max(0, tick - s.onset)
+    if tick < s.onset:
+        return Telemetry(tick, 58 + tick % 4 * 3, .002, 5 + tick % 7, .42)
+    age = tick - s.onset
     if s.fault_type == "cascading_dependency":
         latency, error, queue, cpu = 78 + age*48, .004 + age*.018, 20 + age*17, .74 + age*.055
     elif s.fault_type == "database_saturation":
