@@ -73,13 +73,17 @@ class NeuralTelemetryEncoder(nn.Module):
             raise ValueError("adjacency must have shape [nodes,nodes] or [batch,nodes,nodes]")
         if torch.any(adjacency < 0) or not torch.isfinite(adjacency).all():
             raise ValueError("adjacency must be finite and non-negative")
+        # Accept integer adjacency matrices and align all inputs to telemetry's
+        # device/dtype before graph aggregation.
+        adjacency = adjacency.to(device=telemetry.device, dtype=telemetry.dtype)
 
         if observed_mask is None:
             observed_mask = torch.ones_like(telemetry, dtype=torch.bool)
         elif observed_mask.shape != telemetry.shape:
             raise ValueError("observed_mask must have the same shape as telemetry")
-        mask = observed_mask.to(dtype=telemetry.dtype)
-        visible = torch.where(observed_mask.bool(), telemetry, torch.zeros_like(telemetry))
+        mask_bool = observed_mask.to(device=telemetry.device, dtype=torch.bool)
+        mask = mask_bool.to(dtype=telemetry.dtype)
+        visible = torch.where(mask_bool, telemetry, torch.zeros_like(telemetry))
         if not torch.isfinite(visible).all():
             raise ValueError("observed telemetry values must be finite")
 
