@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aros-autonomous-mvp"
-version = "0.13.1"
-description = "Simulation-first Autonomous Reliability Operating System with read-only Prometheus and Kubernetes adapters"
+version = "0.15.0"
+description = "Extensible, simulation-first Autonomous Reliability Operating System"
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
