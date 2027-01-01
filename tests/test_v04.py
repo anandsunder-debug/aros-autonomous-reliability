@@ -39,7 +39,7 @@ def test_all_fault_classes_have_distinct_actions_and_recovery():
         s = next(x for x in scenarios if x.fault_type == fault and x.action_effective)
         result = run_episode(s, "aros_v04")
         assert result["action"] == action
-        assert result["recovered"] is True
+        assert result["recovered"] is True, (fault, s.severity, result["telemetry_trace"])
 
 def test_heldout_report_reproducible_and_has_baselines():
     a = run_v04(30, (6101,))
