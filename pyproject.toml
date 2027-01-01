@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
+neural = ["torch>=2.2"]
 
 [project.scripts]
 aros-demo = "aros_mvp.cli:main"
@@ -23,3 +24,4 @@ aros-v09 = "aros_mvp.v09:main"
 aros-v10 = "aros_mvp.v10:main"
 aros-v11 = "aros_mvp.v11:main"
 aros-runtime = "aros_mvp.runtime_cli:main"
+aros-neural-corpus = "aros_mvp.neural.corpus:main"
