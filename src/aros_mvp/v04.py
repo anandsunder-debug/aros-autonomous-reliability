@@ -127,6 +127,7 @@ def run_episode(s: Scenario, policy: str) -> dict:
     decision = {}
     for tick in range(1, 16):
         t = raw_telemetry(s, tick)
+        pre_action_degraded = (t.latency_ms > SLO_LATENCY or t.error_rate > SLO_ERROR or t.queue_depth > SLO_QUEUE)
         if action is not None and action_effective:
             t = apply_action(t, action, True)
         if action is None:
@@ -139,7 +140,7 @@ def run_episode(s: Scenario, policy: str) -> dict:
                 # Apply the action to the current observed state; evaluator receipt is separate.
                 t = apply_action(t, action, action_effective)
         degraded = t.latency_ms > SLO_LATENCY or t.error_rate > SLO_ERROR or t.queue_depth > SLO_QUEUE
-        if s.fault_type is not None and tick >= s.onset and degraded:
+        if s.fault_type is not None and tick >= s.onset and pre_action_degraded:
             degraded_seen = True
         healthy = t.latency_ms <= SLO_LATENCY and t.error_rate <= SLO_ERROR and t.queue_depth <= SLO_QUEUE
         streak = streak + 1 if healthy and degraded_seen else 0
