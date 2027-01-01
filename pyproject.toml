@@ -15,7 +15,8 @@ test = ["pytest>=8"]
 aros-demo = "aros_mvp.cli:main"
 aros-benchmark = "aros_mvp.benchmark:main"
 aros-adversarial = "aros_mvp.adversarial:main"
-aros-v04 = "aros_mvp.v04:main"\naros-v05 = "aros_mvp.v05:main"
+aros-v04 = "aros_mvp.v04:main"
+aros-v05 = "aros_mvp.v05:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
