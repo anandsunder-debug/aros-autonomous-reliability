@@ -55,6 +55,16 @@ def test_publish_restricts_event_namespace():
         raise AssertionError("non-AROS topic was accepted")
 
 
+def test_invoke_rejects_path_injection():
+    client = make_client([], frozenset({"aros.simulation.scale"}))
+    try:
+        client.invoke("../admin", {"target": "worker"})
+    except MIGError as exc:
+        assert exc.code == "MIG_INVALID_REQUEST"
+    else:
+        raise AssertionError("invalid capability path was accepted")
+
+
 def test_transport_requires_tls_outside_loopback():
     try:
         MIGConfig("http://mig.example", "tenant-a")
