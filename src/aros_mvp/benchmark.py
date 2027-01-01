@@ -74,7 +74,9 @@ def run_scenario(scenario: Scenario, policy: str) -> dict:
             queue = int([0, 17, 35, 54][tick] * scenario.severity)
             error = 0.0015 * scenario.severity
         elif scenario.fault:
-            elapsed = tick - scenario.fault_onset_tick
+            # Remediation halts fault growth, so freeze the fault trajectory at the action tick.
+            effective_tick = tick if action_tick is None else action_tick
+            elapsed = effective_tick - scenario.fault_onset_tick
             latency = (245 + elapsed * 58) * scenario.severity
             queue = int((68 + elapsed * 15) * scenario.severity)
             error = min(0.45, 0.028 * scenario.severity + elapsed * 0.035)
