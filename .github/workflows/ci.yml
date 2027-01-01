@@ -60,6 +60,8 @@ jobs:
           if-no-files-found: error
       - name: Run AROS v0.12 runtime foundation tests
         run: pytest -q tests/test_runtime.py
+      - name: Run AROS v0.12 unhappy-path runtime tests
+        run: pytest -q tests/test_runtime_unhappy.py
       - name: Run AROS v0.12 observe-only runtime demo
         run: python -m aros_mvp.runtime_cli --database artifacts/aros-runtime.db --output artifacts/aros-runtime-cycle.json
       - name: Upload AROS v0.12 runtime evidence
