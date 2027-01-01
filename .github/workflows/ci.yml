@@ -37,7 +37,38 @@ jobs:
       - name: Run NSS schema compression tests
         run: pytest -q tests/test_neural_schema.py
       - name: Run MIG adapter contract tests
-        run: pytest -q tests/test_mig_adapter.py
+        run: pytest -q tests/test_mig_adapter.py tests/test_mig_simulation.py
+      - name: Set up Go for upstream MIG runtime
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.0"
+      - name: Check out upstream MIG runtime
+        uses: actions/checkout@v4
+        with:
+          repository: InvariantDynamics/mig
+          path: mig-runtime
+      - name: Start upstream MIG gateway
+        working-directory: mig-runtime
+        run: |
+          nohup go run ./core/cmd/migd > /tmp/migd.log 2>&1 &
+          echo $! > /tmp/migd.pid
+          for i in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:8080/admin/v0.1/health/conformance > /tmp/migd-health.json; then
+              cat /tmp/migd-health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/migd.log
+          exit 1
+      - name: Run AROS through upstream MIG gateway
+        run: python -m aros_mvp.mig_simulation --base-url http://127.0.0.1:8080 --tenant aros-ci --output artifacts/aros-mig-simulation.json
+      - name: Upload MIG-mediated simulation evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-mig-simulation
+          path: artifacts/aros-mig-simulation.json
+          if-no-files-found: error
       - name: Run AROS v0.7 predictive and adaptive evaluation
         run: python -m aros_mvp.v07 --episodes 100 --calibration-seed 2027 --heldout-seeds 13101 14103 15107 --topology-size 30 --output artifacts/aros-v07-100.json
       - name: Upload AROS v0.7 predictive and adaptive report
