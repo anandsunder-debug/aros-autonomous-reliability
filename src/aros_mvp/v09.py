@@ -125,3 +125,23 @@ def execute_plan(plan: dict, provider: ActionProvider) -> dict:
             "receipts": receipts, "failure": failed,
             "claimed_recovery": False,
             "recovery_authority": "AREIL independent evaluator only"}
+
+def main() -> None:
+    import argparse, json
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description="Run an AROS v0.9 structural control-plane example")
+    parser.add_argument("--output", default="artifacts/aros-v09-plan.json")
+    args = parser.parse_args()
+    nodes = [
+        NodeSignal("db-a", "database", .95, 180, .03, 55),
+        NodeSignal("worker-a", "worker", .72, 140, .02, 42),
+        NodeSignal("api-a", "api", .30, 90, .004, 12),
+    ]
+    plan = build_action_plan(nodes, [("db-a", "worker-a"), ("worker-a", "api-a")])
+    path = Path(args.output)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(plan, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps({"status": plan["status"], "actions": len(plan["actions"]), "output": str(path)}))
+
+if __name__ == "__main__":
+    main()
