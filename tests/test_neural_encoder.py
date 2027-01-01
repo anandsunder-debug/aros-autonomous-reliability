@@ -35,3 +35,13 @@ def test_encoder_rejects_invalid_graph_and_mask():
     bad[0, 1] = -1
     with pytest.raises(ValueError, match="non-negative"):
         model(x, bad)
+
+
+def test_encoder_accepts_integer_adjacency():
+    model = NeuralTelemetryEncoder(feature_dim=6, hidden_dim=16, output_dim=8)
+    x = torch.rand(1, 5, 4, 6)
+    adjacency = torch.tensor([[0, 1, 0, 0], [0, 0, 1, 0],
+                              [0, 0, 0, 1], [0, 0, 0, 0]], dtype=torch.int64)
+    encoded = model(x, adjacency)
+    assert encoded.shape == (1, 5, 4, 8)
+    assert torch.isfinite(encoded).all()
