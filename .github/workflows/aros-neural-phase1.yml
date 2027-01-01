@@ -1,0 +1,39 @@
+name: AROS Neural Phase 1
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/aros_mvp/neural/**"
+      - "tests/test_neural_*.py"
+      - "docs/aros-neural-phase1.md"
+      - "pyproject.toml"
+      - ".github/workflows/aros-neural-phase1.yml"
+  pull_request:
+    paths:
+      - "src/aros_mvp/neural/**"
+      - "tests/test_neural_*.py"
+      - "docs/aros-neural-phase1.md"
+      - "pyproject.toml"
+      - ".github/workflows/aros-neural-phase1.yml"
+permissions:
+  contents: read
+jobs:
+  neural:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install optional neural dependencies
+        run: python -m pip install -e ".[test,neural]"
+      - name: Test corpus and encoder
+        run: python -m pytest -q tests/test_neural_corpus.py tests/test_neural_encoder.py
+      - name: Generate deterministic corpus smoke artifact
+        run: python -m aros_mvp.neural.corpus --episodes 16 --nodes 6 --steps 20 --seed 20270101 --output artifacts/aros-neural-phase1-smoke.jsonl
+      - name: Upload synthetic corpus smoke artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-neural-phase1-smoke-corpus
+          path: artifacts/aros-neural-phase1-smoke.jsonl
+          retention-days: 30

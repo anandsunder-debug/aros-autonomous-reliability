@@ -43,3 +43,12 @@ The existing adapter uses Kubernetes REST discovery and Prometheus instant-vecto
 - Recovery requires independent verification; an action receipt is not proof of recovery.
 - Local SQLite hash-linked events are integrity checks, not a hardened immutable evidence service.
 - Existing benchmark/evaluation results are synthetic and do not establish production reliability or arbitrary vendor compatibility.
+
+## AROS Neural — Phase 1 foundation
+
+The optional neural research sidecar provides a graph-conditioned diagonal state-space telemetry encoder and a deterministic synthetic fault-trajectory corpus. It does not replace the deterministic planner or policy gate and has no actuator interface.
+
+    python -m pip install -e ".[test,neural]"
+    aros-neural-corpus --episodes 128 --nodes 12 --steps 48 --output artifacts/aros-neural-phase1-corpus.jsonl
+
+See [AROS Neural Phase 1 specification](docs/aros-neural-phase1.md). All generated data is labelled synthetic; teacher actions are heuristic references and the stability-margin field is not a Lyapunov certificate.
