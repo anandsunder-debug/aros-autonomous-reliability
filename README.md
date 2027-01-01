@@ -50,3 +50,8 @@ python -m aros_mvp.benchmark --episodes 100 --seed 2027 --output artifacts/bench
 The benchmark replays each scenario under AROS, fixed-threshold, random-intervention and no-action policies. See [protocol](docs/benchmark-protocol.md) and [seed-2027 results](docs/benchmark-results-seed-2027.md).
 
 The reference seed produced 100% synthetic fault recovery for AROS and fixed-threshold, with median recovery at tick 4 versus tick 9; AROS had 0% false interventions on the 20 healthy controls. These are model-specific synthetic results, not production claims or evidence of general superiority.
+
+
+## MIG interoperability
+
+AROS includes an optional MIG v0.1 HTTP adapter for capability discovery, guarded invocation, event publication and heartbeat. See [docs/mig-integration.md](docs/mig-integration.md). No production capabilities are enabled by default.
