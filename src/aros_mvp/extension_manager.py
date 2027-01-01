@@ -50,7 +50,7 @@ def load_connector_extensions(registry: ConnectorRegistry, *, allowed: Iterable[
         except Exception as exc:
             if isinstance(exc, ExtensionLoadError):
                 raise
-            raise ExtensionLoadError(f"failed to load enabled connector {point.name!r}") from exc
+            raise ExtensionLoadError(f"failed to load enabled connector {point.name!r}: {exc}") from exc
     missing = allowlist - {manifest.name for manifest in loaded}
     if missing:
         raise ExtensionLoadError(f"allowlisted connector extensions not installed: {sorted(missing)}")
