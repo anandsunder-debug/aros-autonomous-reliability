@@ -1,20 +1,30 @@
-# AROS genericity test — v0.14
+# AROS modular generic implementation — v0.14.1
 
-## Question
-Can a previously unseen platform vocabulary be normalized through the connector contract and evaluated by the same structural intelligence engine without changing that engine?
+## Separation of concerns
 
-## Test design
-Two independent connector implementations emit the v0.13 Resource, Telemetry and Dependency contracts:
-1. Kubernetes-like source: service/database resources and Prometheus-style metric names.
-2. Legacy middleware source: Tomcat/JVM and Oracle resource identities with agent-style metric names and JDBC dependency relation.
+```text
+src/aros_mvp/
+  connectors.py                 # stable connector contracts and registry
+  adaptation/
+    __init__.py                 # public generic API
+    mappings.py                 # canonical metric/resource mappings
+    normalization.py            # pure vendor-neutral normalization
+  genericity.py                 # backward-compatible exports only
+  prometheus_kubernetes.py      # real read-only Kubernetes/Prometheus HTTP adapter
+  v09.py                        # structural intelligence engine (unchanged)
 
-Each source uses explicit metric-name and resource-kind mappings to produce the same NodeSignal and edge representation. Both are passed to the unchanged v0.9 build_action_plan function. Tests compare normalized pressure, ranked scores, selected component kinds and action ordering. Missing and duplicate required metrics must fail closed.
+tests/
+  simulators/
+    __init__.py
+    genericity_sources.py       # deterministic test doubles only
+  test_genericity.py            # conformance assertions; no simulated source logic
+```
 
-## What this demonstrates
-- The intelligence engine does not need to know Kubernetes, Prometheus, Tomcat, JVM, Oracle, or source-specific metric names.
-- Resource identity, platform, telemetry source and dependency relation can differ while the same normalized contract is consumed.
-- Source-specific semantics still require explicit mappings; arbitrary metric meaning is not automatically inferred.
-- Invalid or incomplete required metrics are rejected rather than silently defaulted.
+## Production versus test code
+- `src/aros_mvp/adaptation` contains only generic transformations and configuration defaults. It does not create fake resources, generate telemetry, call platform APIs, or simulate failures.
+- Real platform adapters remain under `src/aros_mvp` and implement the connector contracts. The existing Prometheus/Kubernetes adapter is read-only and uses actual HTTP API calls when configured.
+- `tests/simulators` contains test doubles used solely to prove that distinct source vocabularies can normalize into the same engine input. These classes are not installed as production adapters and are not presented as live integrations.
+- `genericity.py` remains as a compatibility façade so existing imports do not break.
 
-## Evidence boundary
-This is a deterministic cross-platform contract test using two in-repository connector implementations. It is stronger than a single-adapter unit test, but it is not a live connection to a customer Tomcat/Oracle estate and does not prove arbitrary vendor compatibility, topology discovery quality, operational scale, or production actuation. The Kubernetes/Prometheus HTTP adapter remains separately covered by fixture-backed protocol tests. The legacy connector is a controlled test double, not a deployed adapter.
+## Verification
+CI executes the cross-platform conformance test and the full suite. The test uses simulated source payloads; it proves separation and interface compatibility, not live Tomcat/Oracle connectivity.
