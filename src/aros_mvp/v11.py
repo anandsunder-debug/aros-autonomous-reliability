@@ -77,7 +77,8 @@ def evaluate_episode(scenario, size, family, budget, seed, noise=.16,
     # Candidate threshold uses only observed telemetry.
     selected = [x.node_id for x in sorted(signals, key=lambda x: (-x.pressure, x.node_id))
                 if x.pressure >= .55][:budget]
-    structural = ranking[:budget]
+    pressure_by_id = {x.node_id: x.pressure for x in signals}
+    structural = [node_id for node_id in ranking if pressure_by_id[node_id] >= .55][:budget]
     reactive = selected
     truth = set(scenario.roots)
     healthy_truth = not truth
