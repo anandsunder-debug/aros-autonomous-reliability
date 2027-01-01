@@ -28,6 +28,14 @@ jobs:
         run: python -m aros_mvp.cli --output artifacts/aros-episode.json
       - name: Run 100-episode policy benchmark
         run: python -m aros_mvp.benchmark --episodes 100 --seed 2027 --output artifacts/benchmark-100.json
+      - name: Run held-out adversarial evaluation
+        run: python -m aros_mvp.adversarial --episodes 100 --train-seed 2027 --heldout-seeds 3101 4103 5107 --output artifacts/adversarial-100.json
+      - name: Upload adversarial evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: aros-adversarial-100
+          path: artifacts/adversarial-100.json
+          if-no-files-found: error
       - name: Upload benchmark report
         uses: actions/upload-artifact@v4
         with:
