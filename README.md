@@ -28,6 +28,10 @@ Generic normalization lives in src/aros_mvp/adaptation/. Platform-specific adapt
 
 See [generic adaptation boundaries](docs/v14-genericity-test.md).
 
+## AROS Playground integration
+
+The Playground is an experiment host; AROS owns the reusable connector contracts, normalization and structural planner. The Phase 1 boundary, data contracts, safety rules and conformance requirements are documented in the [Playground integration contract](docs/playground-integration-contract-v1.md). Playground-side adoption remains pending until its repository is accessible.
+
 ## Read-only Kubernetes and Prometheus adapter
 
 The existing adapter uses Kubernetes REST discovery and Prometheus instant-vector queries. It is read-only; CI uses deterministic HTTP fixtures and no live cluster has yet been connected. See [adapter guide](docs/v13-1-prometheus-kubernetes-adapter.md).
