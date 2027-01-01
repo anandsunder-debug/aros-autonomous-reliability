@@ -34,7 +34,11 @@ jobs:
         run: python -m aros_mvp.v04 --episodes 100 --heldout-seeds 6101 7103 8107 --output artifacts/aros-v04-100.json
       - name: Run AROS v0.5 topology evaluation
         run: python -m aros_mvp.v05 --episodes 100 --heldout-seeds 9203 10211 11213 --topology-size 30 --output artifacts/aros-v05-100.json
-      - name: Run AROS v0.9 structural control plane tests\n        run: pytest -q tests/test_v09.py\n      - name: Run NSS schema compression tests
+      - name: Run AROS v0.9 structural control plane tests
+        run: pytest -q tests/test_v09.py
+      - name: Run AROS v0.9 plan example
+        run: python -m aros_mvp.v09 --output artifacts/aros-v09-plan.json
+      - name: Run NSS schema compression tests
         run: pytest -q tests/test_neural_schema.py
       - name: Run MIG adapter contract tests
         run: pytest -q tests/test_mig_adapter.py tests/test_mig_simulation.py
