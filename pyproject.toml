@@ -21,6 +21,7 @@ aros-v07 = "aros_mvp.v07:main"
 aros-mig-simulation = "aros_mvp.mig_simulation:main"
 aros-v09 = "aros_mvp.v09:main"
 aros-v10 = "aros_mvp.v10:main"
+aros-v11 = "aros_mvp.v11:main"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
