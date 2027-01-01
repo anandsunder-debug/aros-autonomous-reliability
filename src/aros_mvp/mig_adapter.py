@@ -143,7 +143,7 @@ class MIGClient:
         })
 
     def publish(self, topic: str, payload: dict[str, Any]) -> dict[str, Any]:
-        if not re.fullmatch(r"aros\\.[a-zA-Z0-9_.-]+", topic):
+        if not re.fullmatch(r"aros\.[a-zA-Z0-9_.-]+", topic):
             raise MIGError("AROS event topics must use the aros. namespace",
                            code="MIG_FORBIDDEN")
         return self._request("POST", "/mig/v0.1/publish/" + topic, {
