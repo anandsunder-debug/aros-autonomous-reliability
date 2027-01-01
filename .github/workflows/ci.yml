@@ -36,6 +36,8 @@ jobs:
         run: python -m aros_mvp.v05 --episodes 100 --heldout-seeds 9203 10211 11213 --topology-size 30 --output artifacts/aros-v05-100.json
       - name: Run NSS schema compression tests
         run: pytest -q tests/test_neural_schema.py
+      - name: Run MIG adapter contract tests
+        run: pytest -q tests/test_mig_adapter.py
       - name: Run AROS v0.7 predictive and adaptive evaluation
         run: python -m aros_mvp.v07 --episodes 100 --calibration-seed 2027 --heldout-seeds 13101 14103 15107 --topology-size 30 --output artifacts/aros-v07-100.json
       - name: Upload AROS v0.7 predictive and adaptive report
