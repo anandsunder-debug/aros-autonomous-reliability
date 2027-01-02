@@ -1,9 +1,10 @@
 """Pure vendor-neutral conversion from connector contracts to AROS engine inputs."""
 from __future__ import annotations
 from collections import defaultdict
+import math
 from dataclasses import dataclass
 from ..connectors import Dependency, Resource, Telemetry
-from ..v09 import NodeSignal
+from ..core import NodeSignal
 from .mappings import DEFAULT_METRICS, DEFAULT_RESOURCE_KINDS, REQUIRED_METRICS
 
 # CPU is a utilization signal, not a symptom. It may raise pressure only this far
@@ -71,7 +72,7 @@ def normalize_with_report(resources: list[Resource], telemetry: list[Telemetry],
             raise ValueError(f"{resource.resource_id} missing required metrics: {sorted(missing)}")
         latency, error = values["latency_ms"], values["error_rate"]
         queue, cpu = values["queue_depth"], values["cpu_utilization"]
-        if latency < 0 or not 0 <= error <= 1 or queue < 0 or not 0 <= cpu <= 1:
+        if not all(map(math.isfinite, (latency, error, queue, cpu))) or latency < 0 or not 0 <= error <= 1 or queue < 0 or not 0 <= cpu <= 1:
             raise ValueError(f"invalid metric range for {resource.resource_id}")
         kind = kinds.get(resource.resource_type)
         if kind is None:

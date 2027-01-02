@@ -14,6 +14,15 @@ A Python distribution advertises a connector factory under the aros.connectors e
 | actions | execute(context, action) |
 | verification | verify(context, receipts) |
 
+### Actions and verification
+The runtime calls these two methods directly on a plugin, so pass `context=` to `run_cycle`.
+- `action` contains `target`, `action`, `expected_relief` and `idempotency_key`. The key is unique per cycle: treat a repeated key as a retry of the same action.
+- `execute` returns a dict (or `ActionReceipt`) with a non-empty `status`. Only `"executed"` counts as executed. Optional: `action_id`, `pressure_before`, `pressure_after`. If `target` or `action` is present it must match the request.
+- An exception or an unusable receipt is recorded with `outcome: "unknown"`, because the action may still have run.
+- `context.correlation_id` is the cycle ID. `verify` returns a dict with a `status`.
+
+Objects without a manifest keep the older direct form: `execute(action, idempotency_key)` and `verify(cycle_id, receipts)`.
+
 ## Explicit enablement and trust
 Installed does not mean enabled. The host calls load_connector_extensions(registry, allowed={...}). Only matching entry points are loaded. Missing allowlisted plugins, name mismatches, duplicate registrations, invalid manifests, or missing capability methods fail closed.
 

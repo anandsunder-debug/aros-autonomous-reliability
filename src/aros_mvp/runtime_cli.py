@@ -2,7 +2,7 @@
 import argparse, json
 from pathlib import Path
 from .runtime import AROSRuntime, RuntimeStore
-from .v09 import NodeSignal
+from .core import NodeSignal
 
 def main():
     parser=argparse.ArgumentParser(description="AROS v0.12 runtime foundation demo")
