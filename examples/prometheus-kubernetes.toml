@@ -21,7 +21,11 @@ name = "prometheus-kubernetes"
 kubernetes_url = "https://kubernetes.default.svc"
 prometheus_url = "https://prometheus.example"
 kubernetes_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"  # use files, never inline tokens
+kubernetes_ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 namespaces = ["default"]
+# Strongly recommended: who calls whom, from any client-side request metric. Without it the
+# topology ranker has no pod-to-pod edges to use. "server" must hold the called Service name.
+call_graph_query = "sum by (aros_resource_id, server)(rate(my_client_requests_total[1m]))"
 # Each series needs a label holding the AROS resource ID, e.g. "k8s:pod:<uid>".
 resource_id_label = "aros_resource_id"
 [plugins.connector.settings.prometheus_queries]

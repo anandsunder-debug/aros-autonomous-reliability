@@ -28,7 +28,7 @@ Python entry-point loading executes plugin code. Only enable trusted packages fr
     aros check --config examples/prometheus-kubernetes.toml
     aros run --config examples/prometheus-kubernetes.toml
 
-One TOML file picks the connector, scorer, ranker, gate and verifier. Configured pipelines are observe-only: they can propose actions but never dispatch them. See the [plugin system](docs/extension-system.md).
+One TOML file picks the connector, scorer, ranker, gate and verifier. Configured pipelines are observe-only: they can propose actions but never dispatch them. See the [plugin system](docs/extension-system.md) and the [live cluster test](docs/live-cluster-results.md).
 
 ## Package layout
 

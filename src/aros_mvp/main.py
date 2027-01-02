@@ -33,6 +33,7 @@ def main(argv: list[str] | None = None) -> int:
                                   "proposed_actions": r["decision"]["proposed_actions"], "normalization": r["normalization"]}), flush=True)
             except Exception as exc:  # recorded as evidence; later cycles may succeed
                 failures += 1; print(json.dumps({"status": "FAILED", "error": type(exc).__name__}), flush=True)
+                print(f"cycle failed: {exc}", file=sys.stderr, flush=True)  # for the operator; not stored as evidence
     except KeyboardInterrupt: pass
     return 1 if failures else 0
 

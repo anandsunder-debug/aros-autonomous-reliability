@@ -1,4 +1,4 @@
-"""Read-only Prometheus + Kubernetes adapter for AROS v0.13.1."""
+"""Read-only Prometheus + Kubernetes adapter."""
 from __future__ import annotations
 from datetime import datetime, timezone
 import json, math, ssl
@@ -13,41 +13,61 @@ class AdapterError(RuntimeError):
     """Sanitized upstream/API error."""
 
 def _secret(config, direct_key, file_key):
-    if config.get(direct_key): return str(config[direct_key])
+    """Return a callable. Files are read again on each request, because Kubernetes rotates tokens."""
+    if config.get(direct_key):
+        value = str(config[direct_key]); return lambda: value
+    _read_secret(config, file_key)  # fail at start-up if the file is unusable
+    return lambda: _read_secret(config, file_key)
+
+def _read_secret(config, file_key):
     if config.get(file_key):
         try: return Path(str(config[file_key])).read_text(encoding="utf-8").strip()
         except OSError as exc: raise AdapterError(f"unable to read configured {file_key}") from exc
     return None
 
+def _tls_context(base_url, verify_tls, ca_file):
+    if ca_file and not verify_tls: raise ValueError("a CA file cannot be combined with verify_tls = false")
+    if not base_url.startswith("https://"): return None
+    if not verify_tls: return ssl._create_unverified_context()
+    try: return ssl.create_default_context(cafile=str(ca_file) if ca_file else None)
+    except (OSError, ssl.SSLError) as exc: raise AdapterError("unable to load the configured CA file") from exc
+
+def _reason(exc):
+    """A useful cause without echoing URLs, headers or response bodies."""
+    cause = getattr(exc, "reason", exc)
+    if isinstance(cause, ssl.SSLCertVerificationError): return "TLS certificate not trusted; set the CA file for this API"
+    return type(cause if isinstance(cause, BaseException) else exc).__name__
+
 class JsonHttpClient:
-    def __init__(self, base_url, token=None, timeout=5.0, verify_tls=True, transport=None):
+    def __init__(self, base_url, token=None, timeout=5.0, verify_tls=True, transport=None, ca_file=None):
         if not base_url.startswith(("http://", "https://")): raise ValueError("API base URL must use http:// or https://")
         if not 0 < timeout <= 30: raise ValueError("timeout must be in (0, 30]")
-        self.base_url, self.token, self.timeout = base_url.rstrip("/"), token, timeout
-        self.verify_tls, self.transport = verify_tls, transport
+        self.base_url, self.timeout, self.transport = base_url.rstrip("/"), timeout, transport
+        self.token = token if callable(token) else (lambda: token)
+        self.context = _tls_context(self.base_url, verify_tls, ca_file)
 
     def get(self, path, params=None):
         url = self.base_url + path + (("?" + urlencode(params)) if params else "")
         headers = {"Accept": "application/json"}
-        if self.token: headers["Authorization"] = "Bearer " + self.token
+        token = self.token()
+        if token: headers["Authorization"] = "Bearer " + token
         if self.transport:
             try: result = self.transport(url, headers, self.timeout)
             except Exception as exc: raise AdapterError(f"upstream request failed: {type(exc).__name__}") from exc
         else:
-            context = ssl._create_unverified_context() if url.startswith("https://") and not self.verify_tls else None
             try:
-                with urlopen(Request(url, headers=headers, method="GET"), timeout=self.timeout, context=context) as response:
+                with urlopen(Request(url, headers=headers, method="GET"), timeout=self.timeout, context=self.context) as response:
                     result = json.loads(response.read().decode("utf-8"))
             except HTTPError as exc: raise AdapterError(f"upstream HTTP status {exc.code}") from exc
             except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-                raise AdapterError(f"upstream request failed: {type(exc).__name__}") from exc
+                raise AdapterError(f"upstream request failed: {_reason(exc)}") from exc
         if not isinstance(result, dict): raise AdapterError("upstream returned non-object JSON")
         return result
 
 class PrometheusClient:
     def __init__(self, config, transport=None):
         self.http = JsonHttpClient(str(config["prometheus_url"]), _secret(config, "prometheus_token", "prometheus_token_file"),
-            float(config.get("timeout_seconds", 5)), bool(config.get("verify_tls", True)), transport)
+            float(config.get("timeout_seconds", 5)), bool(config.get("verify_tls", True)), transport, config.get("prometheus_ca_file"))
     def query(self, expression):
         if not expression.strip(): raise ValueError("PromQL expression cannot be empty")
         payload = self.http.get("/api/v1/query", {"query": expression})
@@ -60,7 +80,7 @@ class PrometheusClient:
 class KubernetesClient:
     def __init__(self, config, transport=None):
         self.http = JsonHttpClient(str(config["kubernetes_url"]), _secret(config, "kubernetes_token", "kubernetes_token_file"),
-            float(config.get("timeout_seconds", 5)), bool(config.get("verify_tls", True)), transport)
+            float(config.get("timeout_seconds", 5)), bool(config.get("verify_tls", True)), transport, config.get("kubernetes_ca_file"))
         self.namespaces = config.get("namespaces") or ["default"]
     def list_items(self, path):
         items = self.http.get(path).get("items")
@@ -85,7 +105,7 @@ class PrometheusKubernetesConnector:
         self.k8s, self.prom = KubernetesClient(config, transport), PrometheusClient(config, transport)
     @property
     def manifest(self):
-        return ConnectorManifest("prometheus-kubernetes", "0.13.1",
+        return ConnectorManifest("prometheus-kubernetes", "0.18.0",
             capabilities=frozenset({"discovery", "telemetry", "topology"}),
             supported_platforms=frozenset({"kubernetes", "prometheus"}),
             metadata={"mode": "read_only", "actuation": "disabled"})
@@ -107,7 +127,8 @@ class PrometheusKubernetesConnector:
         return resources
     def dependencies(self, context, resources):
         deployments, pods, services, _ = self.k8s.discover()
-        edges = []
+        known = {r.resource_id for r in resources}  # pods can come and go between calls
+        edges, selected = [], {}
         for kind, parents in (("deployment", deployments), ("service", services)):
             for parent in parents:
                 selector = ((parent.get("spec") or {}).get("selector") or {})
@@ -118,10 +139,46 @@ class PrometheusKubernetesConnector:
                     meta = pod.get("metadata") or {}
                     labels = meta.get("labels") or {}
                     if meta.get("namespace") == pmeta.get("namespace") and all(labels.get(k) == v for k, v in selector.items()):
+                        if self._rid("pod", pod) not in known: continue
+                        if kind == "service":
+                            selected.setdefault((str(pmeta.get("namespace")), str(pmeta.get("name"))), []).append(self._rid("pod", pod))
+                        if self._rid(kind, parent) not in known: continue
                         edges.append(Dependency(self._rid(kind, parent), self._rid("pod", pod),
                             "selects_pod" if kind == "service" else "manages_pod", context.tenant_id,
                             {"evidence": "Kubernetes label selector"}))
-        return edges
+        return edges + self._call_edges(context, pods, selected, known)
+
+    def _call_edges(self, context, pods, selected, known):
+        """Observed request edges between pods, from a configured client-side request metric.
+
+        Each series names a caller (a resource ID or a Service name) and a called Service.
+        A Service stands for the pods it selects. Names that do not match exactly one
+        Service are dropped rather than guessed.
+        """
+        query = self.config.get("call_graph_query")
+        if not query: return []
+        source_label = str(self.config.get("call_source_label") or self.config.get("resource_id_label", "aros_resource_id"))
+        target_label = str(self.config.get("call_target_label", "server"))
+        namespace_of = {self._rid("pod", p): str((p.get("metadata") or {}).get("namespace")) for p in pods}
+
+        def resolve(name, namespace):
+            if name in namespace_of: return [name] if name in known else []
+            host = str(name).split(":")[0].split(".")
+            if len(host) > 1: return selected.get((host[1], host[0]), [])
+            if namespace is not None: return selected.get((namespace, host[0]), [])
+            matches = [v for (_, service), v in selected.items() if service == host[0]]
+            return matches[0] if len(matches) == 1 else []
+
+        pairs = set()
+        for series in self.prom.query(str(query)):
+            labels, pair = series.get("metric") or {}, series.get("value")
+            try: active = float(pair[1]) > 0
+            except (TypeError, ValueError, IndexError): continue
+            if not active or source_label not in labels or target_label not in labels: continue
+            for caller in resolve(labels[source_label], None):
+                for callee in resolve(labels[target_label], namespace_of.get(caller)):
+                    if caller != callee: pairs.add((caller, callee))
+        return [Dependency(a, b, "calls", context.tenant_id, {"evidence": "observed request metric"}) for a, b in sorted(pairs)]
     def collect(self, context, resources):
         queries = self.config.get("prometheus_queries") or {}
         if not isinstance(queries, dict): raise ValueError("prometheus_queries must be a mapping")
