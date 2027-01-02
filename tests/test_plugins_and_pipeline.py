@@ -210,6 +210,7 @@ def test_example_config_is_valid(tmp_path):
                        .replace('kubernetes_ca_file = ', '# '), encoding="utf-8")
     p = pl.load_pipeline(example)
     assert p.describe().keys() == {"connector", "scorer", "ranker"} and set(p.plugins["scorer"].metrics) == {"latency_ms", "error_rate", "cpu_utilization"}
+    assert p.plugins["scorer"].metrics["latency_ms"].full_scale == 300
 
 def test_command_line(installed, tmp_path, capsys):
     installed("broker", lambda: Broker()); path = tmp_path / "a.toml"

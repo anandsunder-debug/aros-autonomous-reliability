@@ -20,6 +20,13 @@ Selector edges point at Services and Deployments, which usually have no metrics,
 
 OpenTelemetry service-graph metrics fit when their names match your Services: `call_graph_query = "rate(traces_service_graph_request_total[1m])"` with `call_source_label = "client"`.
 
+### Choosing the latency query and scale
+- **Use average latency** (`rate(sum) / rate(count)`), not a percentile.
+- **Set `full_scale` to 4-8 times the normal average of your slowest service.** The default of 500 ms is too high for services that normally answer in tens of milliseconds.
+- An average can hide a problem that affects only a few requests. Keep your percentile alerts for that.
+
+The evidence and its limits are in [live-cluster-results.md](live-cluster-results.md).
+
 ### Labelling pod metrics
 With Prometheus pod discovery, one relabel rule adds the resource ID:
 
