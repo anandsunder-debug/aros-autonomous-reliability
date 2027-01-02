@@ -17,5 +17,5 @@ Prometheus instant-vector queries are explicitly configured. A series is attache
 - Prometheus needs query access only.
 - No dynamic plugin loading, secret-manager integration, retries, watch stream, pagination, distributed polling or production action provider.
 - RBAC failures fail the snapshot; partial discovery is not silently reported as complete.
-- Adapter exposes normalized resources, telemetry and topology; it does not yet map telemetry into NodeSignal or schedule the v0.12 runtime.
+- Adapter exposes normalized resources, telemetry and topology; `connector_cycle.run_connector_cycle` maps them into NodeSignal and runs one observe-only runtime cycle. Scheduling remains external.
 - CI uses deterministic HTTP fixtures. It proves protocol/normalization behavior, not connectivity to a user's cluster.
