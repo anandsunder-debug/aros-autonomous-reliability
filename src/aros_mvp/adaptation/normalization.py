@@ -1,16 +1,48 @@
 """Pure vendor-neutral conversion from connector contracts to AROS engine inputs."""
 from __future__ import annotations
 from collections import defaultdict
+from dataclasses import dataclass
 from ..connectors import Dependency, Resource, Telemetry
 from ..v09 import NodeSignal
 from .mappings import DEFAULT_METRICS, DEFAULT_RESOURCE_KINDS, REQUIRED_METRICS
 
+# CPU is a utilization signal, not a symptom. It may raise pressure only this far
+# above the strongest user-visible symptom, so a busy but healthy resource stays quiet.
+CPU_CORROBORATION_MARGIN = 0.25
+
+@dataclass(frozen=True)
+class NormalizationResult:
+    nodes: list[NodeSignal]
+    edges: list[tuple[str, str]]
+    excluded: dict[str, list[str]]  # resource_id -> missing required metrics
+
+def compute_pressure(latency_ms: float, error_rate: float, queue_depth: float, cpu_utilization: float) -> float:
+    """Scalar pressure from symptoms, with CPU as corroborating evidence only."""
+    symptom = max(min(queue_depth / 100.0, 1.0), min(latency_ms / 500.0, 1.0), min(error_rate * 10.0, 1.0))
+    return round(max(symptom, min(cpu_utilization, symptom + CPU_CORROBORATION_MARGIN)), 6)
+
 def normalize_for_structural_engine(resources: list[Resource], telemetry: list[Telemetry], dependencies: list[Dependency], *, resource_kind_map: dict[str, str] | None = None, metric_map: dict[str, str] | None = None) -> tuple[list[NodeSignal], list[tuple[str, str]]]:
-    """Normalize source records using explicit mappings; reject ambiguous or incomplete data.
+    """Strict normalization: any missing required metric rejects the snapshot."""
+    result = normalize_with_report(resources, telemetry, dependencies, resource_kind_map=resource_kind_map, metric_map=metric_map)
+    return result.nodes, result.edges
+
+def normalize_with_report(resources: list[Resource], telemetry: list[Telemetry], dependencies: list[Dependency], *, resource_kind_map: dict[str, str] | None = None, metric_map: dict[str, str] | None = None, on_missing: str = "reject", forward_relations: frozenset[str] = frozenset()) -> NormalizationResult:
+    """Normalize source records using explicit mappings; reject ambiguous or invalid data.
+
+    Direction: a Dependency means "source depends on target", so faults travel from
+    target to source. The engine expects edges in fault-propagation order, therefore
+    edges are emitted as (target, source). Relations whose source already influences
+    the target (for example "hosts") must be named in ``forward_relations``.
+
+    ``on_missing="exclude"`` drops resources lacking required metrics, together with
+    their edges, and reports them in ``excluded``. Values are never imputed. Missing
+    telemetry can itself be a symptom, so callers must surface ``excluded``.
 
     This module contains no simulator, vendor client, network access, or platform-specific
     discovery logic. Adapters supply normalized connector records and explicit mappings.
     """
+    if on_missing not in {"reject", "exclude"}:
+        raise ValueError("on_missing must be reject or exclude")
     kinds = resource_kind_map if resource_kind_map is not None else DEFAULT_RESOURCE_KINDS
     metrics = metric_map if metric_map is not None else DEFAULT_METRICS
     if set(metrics) != set(REQUIRED_METRICS):
@@ -28,10 +60,13 @@ def normalize_for_structural_engine(resources: list[Resource], telemetry: list[T
         if canonical in by_resource[sample.resource_id]:
             raise ValueError(f"duplicate metric {canonical} for {sample.resource_id}")
         by_resource[sample.resource_id][canonical] = float(sample.value)
-    nodes = []
+    nodes, excluded = [], {}
     for resource in resources:
         values = by_resource.get(resource.resource_id, {})
         missing = set(REQUIRED_METRICS) - values.keys()
+        if missing and on_missing == "exclude":
+            excluded[resource.resource_id] = sorted(missing)
+            continue
         if missing:
             raise ValueError(f"{resource.resource_id} missing required metrics: {sorted(missing)}")
         latency, error = values["latency_ms"], values["error_rate"]
@@ -41,10 +76,17 @@ def normalize_for_structural_engine(resources: list[Resource], telemetry: list[T
         kind = kinds.get(resource.resource_type)
         if kind is None:
             raise ValueError(f"unmapped resource type: {resource.resource_type}")
-        pressure = max(cpu, min(queue / 100.0, 1.0), min(latency / 500.0, 1.0), min(error * 10.0, 1.0))
-        nodes.append(NodeSignal(resource.resource_id, kind, round(pressure, 6), latency, error, int(queue)))
-    ids = {node.node_id for node in nodes}
-    edges = [(edge.source_id, edge.target_id) for edge in dependencies]
-    if any(source not in ids or target not in ids for source, target in edges):
-        raise ValueError("dependency references a resource absent from normalized nodes")
-    return nodes, edges
+        pressure = compute_pressure(latency, error, queue, cpu)
+        nodes.append(NodeSignal(resource.resource_id, kind, pressure, latency, error, int(queue)))
+    if not nodes and excluded:
+        raise ValueError("no resource has all required metrics")
+    known = {node.node_id for node in nodes} | excluded.keys()
+    edges = []
+    for edge in dependencies:
+        if edge.source_id not in known or edge.target_id not in known:
+            raise ValueError("dependency references a resource absent from normalized nodes")
+        if edge.source_id in excluded or edge.target_id in excluded:
+            continue
+        edges.append((edge.source_id, edge.target_id) if edge.relation in forward_relations
+                     else (edge.target_id, edge.source_id))
+    return NormalizationResult(nodes, edges, excluded)

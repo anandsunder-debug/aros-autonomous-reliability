@@ -2,6 +2,9 @@
 DEFAULT_RESOURCE_KINDS = {
     "service": "api", "application": "api", "middleware": "worker",
     "worker": "worker", "database": "database", "network": "network", "cache": "cache",
+    # Kubernetes workload kinds. "host" has no entry in ACTION_BY_KIND, so a
+    # cluster node can be ranked as a hypothesis but never receives an action.
+    "pod": "worker", "deployment": "worker", "node": "host",
 }
 
 DEFAULT_METRICS = {

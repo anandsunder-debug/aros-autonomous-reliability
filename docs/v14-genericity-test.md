@@ -28,3 +28,9 @@ tests/
 
 ## Verification
 CI executes the cross-platform conformance test and the full suite. The test uses simulated source payloads; it proves separation and interface compatibility, not live Tomcat/Oracle connectivity.
+
+## Normalization semantics
+- **Direction:** a `Dependency` means the source depends on the target. The engine consumes fault-propagation order, so normalization emits `(target, source)`. Callers that already supplied propagation order must list those relations in `forward_relations`. Edges passed straight to the planner are unaffected.
+- **Missing metrics:** strict rejection remains the default. `normalize_with_report(..., on_missing="exclude")` drops and reports incomplete resources; it never imputes values.
+- **Pressure:** the maximum of the latency, error and queue terms. CPU can raise it by at most 0.25 above the strongest of those, so high CPU alone is not treated as a fault.
+- **Kubernetes kinds:** `pod` and `deployment` map to `worker`; `node` maps to `host`, which has no action and no code in the v1 neural schema.
