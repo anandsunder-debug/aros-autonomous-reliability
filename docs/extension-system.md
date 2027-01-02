@@ -1,10 +1,12 @@
-# AROS connector extension system
+# AROS plugin system
+
+Start with the [example config](../examples/prometheus-kubernetes.toml): one TOML file picks every plugin. `aros plugins` lists what is installed, `aros check --config FILE` validates a file, and `aros run --config FILE` runs observe-only cycles.
 
 ## Purpose
 AROS accepts separately packaged connector extensions without embedding vendor-specific logic in generic adaptation or structural intelligence.
 
 ## Contract
-A Python distribution advertises a connector factory under the aros.connectors entry-point group. The factory takes no arguments and returns an object exposing a ConnectorManifest as .manifest.
+A Python distribution advertises a connector factory under the `aros.plugins` entry-point group (`aros.connectors` still works). The factory returns an object exposing a ConnectorManifest as .manifest. It receives one dict when settings are configured, and no arguments otherwise.
 
 | Capability | Required method |
 |---|---|
@@ -13,6 +15,32 @@ A Python distribution advertises a connector factory under the aros.connectors e
 | topology | dependencies(context, resources) |
 | actions | execute(context, action) |
 | verification | verify(context, receipts) |
+| scoring | score(context, resources, telemetry) returns `Scores` |
+| ranking | rank(context, nodes, edges) returns dicts with `node_id` and `score`, highest first |
+| gating | update(context, pressures) returns the resources that may be proposed for action |
+
+Plugins must not modify their inputs. Output is validated, and a bad result stops the cycle with evidence.
+
+### Built-in plugins
+| Name | Type | Purpose |
+|---|---|---|
+| prometheus-kubernetes | connector | Read-only discovery and instant metrics |
+| threshold | scorer (default) | Each metric against a fixed full-scale value |
+| robust-deviation | scorer | Each metric against its own recent history |
+| topology | ranker (default) | v0.9 topology ranking, adjustable weights |
+| evidence-only | ranker | Local pressure only; the baseline topology has to beat |
+| temporal | gate | Baseline plus persistence; needs the `temporal` extra |
+
+Scorer pressures are not interchangeable: `threshold` is 0 to 1, `robust-deviation` is log-scaled and can exceed 1. Review `minimum_pressure` and gate thresholds when switching. `robust-deviation` and `temporal` keep their state in memory, so use `aros run --cycles 0` with connectors that return only the latest sample.
+
+### Your own metrics, resource types and actions
+A connector can publish `profile = Profile(metrics, kinds, actions)`. Each `MetricSpec` gives the value that means pressure 1 (`full_scale`), whether it is required, and whether it is a symptom or only corroborating. Higher must mean worse. The config file can override metrics, `[kinds]` and `[actions]`.
+
+### Test your plugin
+    from aros_mvp.testkit import check_plugin
+    check_plugin(build(), ConnectorContext("tenant", "test"))
+
+It checks every declared capability and never calls `execute` unless `allow_actions=True`.
 
 ### Actions and verification
 The runtime calls these two methods directly on a plugin, so pass `context=` to `run_cycle`.
@@ -24,7 +52,7 @@ The runtime calls these two methods directly on a plugin, so pass `context=` to 
 Objects without a manifest keep the older direct form: `execute(action, idempotency_key)` and `verify(cycle_id, receipts)`.
 
 ## Explicit enablement and trust
-Installed does not mean enabled. The host calls load_connector_extensions(registry, allowed={...}). Only matching entry points are loaded. Missing allowlisted plugins, name mismatches, duplicate registrations, invalid manifests, or missing capability methods fail closed.
+Installed does not mean enabled. Naming a plugin in the config file, or in load_connector_extensions(registry, allowed={...}), enables it. Only matching entry points are loaded. Missing allowlisted plugins, name mismatches, duplicate registrations, invalid manifests, or missing capability methods fail closed.
 
 Python entry-point loading executes plugin code. An allowlisted plugin is trusted executable code and must come from a controlled source. The allowlist is not a sandbox. Untrusted plugins require a separate process or container with OS-level isolation.
 
@@ -33,7 +61,7 @@ The extension loader uses the existing connector API version and manifest contra
 
 ## Example plugin packaging
 
-    [project.entry-points."aros.connectors"]
+    [project.entry-points."aros.plugins"]
     my-platform = "my_aros_plugin:build_connector"
 
 The build_connector factory returns a connector object with a manifest and methods for each declared capability. This is a contract example, not a live platform integration.

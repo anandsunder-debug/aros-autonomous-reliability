@@ -155,8 +155,9 @@ def test_v09_names_are_the_core_objects():
 def test_live_modules_do_not_import_experiments():
     root = Path(aros_mvp.__file__).parent
     experiments = {"v04", "v05", "v07", "v09", "v10", "v11", "benchmark", "adversarial", "simulation", "mig_simulation", "temporal_benchmark"}
-    live = [*root.glob("core/*.py"), *root.glob("adaptation/*.py"), *(root / f"{n}.py" for n in
-            ("runtime", "evidence", "contracts", "connectors", "connector_cycle", "extension_manager", "prometheus_kubernetes", "temporal_gate"))]
+    names = ("runtime", "evidence", "contracts", "connectors", "connector_cycle", "extension_manager", "prometheus_kubernetes",
+             "temporal_gate", "profile", "scoring", "pipeline", "main", "testkit")
+    live = [*(p for d in ("core", "adaptation", "plugins") for p in root.glob(f"{d}/*.py")), *(root / f"{n}.py" for n in names)]
     for path in live:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.ImportFrom): assert not experiments & set((node.module or "").split(".")), path

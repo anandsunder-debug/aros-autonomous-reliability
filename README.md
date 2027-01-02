@@ -22,11 +22,20 @@ A plugin distribution declares a factory under the aros.connectors entry-point g
 
 Python entry-point loading executes plugin code. Only enable trusted packages from controlled sources; the allowlist is not a sandbox. Existing in-process registration remains supported.
 
-## Package layout — v0.16.0
+## Plug-and-play pipeline — v0.17.0
+
+    aros plugins
+    aros check --config examples/prometheus-kubernetes.toml
+    aros run --config examples/prometheus-kubernetes.toml
+
+One TOML file picks the connector, scorer, ranker, gate and verifier. Configured pipelines are observe-only: they can propose actions but never dispatch them. See the [plugin system](docs/extension-system.md).
+
+## Package layout
 
 - `aros_mvp.core`: shared types, ranking, planning and dispatch. Import `NodeSignal` and friends from here.
 - `aros_mvp.contracts`: the single plugin contract for actions and verification.
 - `aros_mvp.evidence`: the SQLite evidence store.
+- `aros_mvp.plugins`, `pipeline`, `profile`, `scoring`, `testkit`: built-in plugins, config loading, declared metrics, the scoring contract and plugin conformance checks.
 - `aros_mvp.runtime`, `connector_cycle`, `adaptation`: the live path.
 - `v04` to `v11`, `benchmark`, `adversarial`: experiments. Live modules must not import them, and a test enforces this. Old `aros_mvp.v09` imports still work.
 
