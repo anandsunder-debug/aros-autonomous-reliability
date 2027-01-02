@@ -31,6 +31,8 @@ resource_id_label = "aros_resource_id"
 [plugins.connector.settings.prometheus_queries]
 # Use average latency, not a percentile: it ranked slow services more reliably in live tests.
 latency_ms = "1000 * sum by (aros_resource_id)(rate(my_request_seconds_sum[1m])) / sum by (aros_resource_id)(rate(my_request_seconds_count[1m]))"
+# Each pod's own normal average: a long window that ends before the recent past.
+latency_normal_ms = "1000 * sum by (aros_resource_id)(rate(my_request_seconds_sum[6h] offset 30m)) / sum by (aros_resource_id)(rate(my_request_seconds_count[6h] offset 30m))"
 error_rate = "my_error_ratio"
 cpu_utilization = "my_cpu_ratio"
 
@@ -38,14 +40,14 @@ cpu_utilization = "my_cpu_ratio"
 [plugins.scorer]
 name = "threshold"           # or "robust-deviation", which learns each service's own normal
 [plugins.scorer.settings.metrics]
-# Set this to 4-8 times the normal average of your slowest service (here about 50 ms).
-# Too high and slow services are blamed on their callers; too low and healthy ones look faulty.
-latency_ms = { full_scale = 300 }
+# Each pod is compared with its own normal: 10 times normal counts as fully unhealthy.
+# A new pod without history is left out and reported, never guessed.
+latency_ms = { full_scale = 10, relative_to = "latency_normal_ms" }
 error_rate = {}
 cpu_utilization = { required = false }
 
 [plugins.ranker]
-name = "topology"            # or "evidence-only"
+name = "topology"            # or "explained-away" (better on large systems so far), or "evidence-only"
 
 # Optional. Needs: pip install "aros-autonomous-mvp[temporal]"
 # [plugins.gate]

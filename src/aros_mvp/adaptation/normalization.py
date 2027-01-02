@@ -20,9 +20,10 @@ class NormalizationResult:
     edges: list[tuple[str, str]]
     excluded: dict[str, list[str]]  # resource_id -> missing required metrics
 
-def pressure_from(values: Mapping[str, float], specs: Mapping[str, MetricSpec]) -> float:
+def pressure_from(values: Mapping[str, float], specs: Mapping[str, MetricSpec],
+                  normals: Mapping[str, float] | None = None) -> float:
     """Strongest symptom, with corroborating metrics as supporting evidence only."""
-    level = {name: min(value / specs[name].full_scale, 1.0) for name, value in values.items()}
+    level = {name: specs[name].level(value, (normals or {}).get(name)) for name, value in values.items()}
     symptom = max(v for name, v in level.items() if specs[name].role == "symptom")
     support = max((v for name, v in level.items() if specs[name].role == "corroborating"), default=0.0)
     return round(max(symptom, min(support, symptom + CPU_CORROBORATION_MARGIN)), 6)
@@ -50,11 +51,23 @@ def score_thresholds(resources: list[Resource], telemetry: list[Telemetry], spec
         if name in observed[sample.resource_id]:
             raise ValueError(f"duplicate metric {name} for {sample.resource_id}")
         observed[sample.resource_id][name] = float(sample.value)
+    wanted = {spec.relative_to for spec in specs.values()} - {None}
+    references: dict[str, dict[str, float]] = defaultdict(dict)
+    for sample in telemetry:
+        if sample.metric in wanted:
+            if sample.metric in references[sample.resource_id]:
+                raise ValueError(f"duplicate metric {sample.metric} for {sample.resource_id}")
+            references[sample.resource_id][sample.metric] = float(sample.value)
     required = {name for name, spec in specs.items() if spec.required}
     pressures, excluded, metrics = {}, {}, {}
     for resource in resources:
-        values = observed.get(resource.resource_id, {})
+        values, reference = observed.get(resource.resource_id, {}), references.get(resource.resource_id, {})
+        normals = {name: reference[specs[name].relative_to] for name in values if specs[name].relative_to in reference}
         missing = sorted(required - values.keys())
+        # A relative metric without its normal value cannot be scored, and is never guessed.
+        unscaled = [name for name in values if specs[name].relative_to and name not in normals]
+        missing += sorted(specs[name].relative_to for name in unscaled if specs[name].required)
+        values = {name: value for name, value in values.items() if name not in unscaled}
         if not missing and not any(specs[name].role == "symptom" for name in values):
             missing = ["any symptom metric"]
         if missing and on_missing == "reject":
@@ -65,8 +78,10 @@ def score_thresholds(resources: list[Resource], telemetry: list[Telemetry], spec
             top = specs[name].maximum
             if not math.isfinite(value) or value < 0 or (top is not None and value > top):
                 raise ValueError(f"invalid metric range for {resource.resource_id}")
-        pressures[resource.resource_id] = pressure_from(values, specs)
-        metrics[resource.resource_id] = values
+        if any(not math.isfinite(v) or v < 0 for v in normals.values()):
+            raise ValueError(f"invalid normal value for {resource.resource_id}")
+        pressures[resource.resource_id] = pressure_from(values, specs, normals)
+        metrics[resource.resource_id] = {**values, **{specs[name].relative_to: v for name, v in normals.items()}}
     return Scores(pressures, excluded, metrics)
 
 def assemble_graph(resources: list[Resource], dependencies: list[Dependency], scores: Scores,
