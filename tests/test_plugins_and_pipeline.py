@@ -7,7 +7,7 @@ from aros_mvp import extension_manager as em, main as cli, pipeline as pl
 from aros_mvp.adaptation import DEFAULT_PROFILE, normalize_with_report, split_by_freshness
 from aros_mvp.connectors import ConnectorContext, ConnectorManifest, ConnectorRegistry, Dependency, Resource, Telemetry
 from aros_mvp.core import NodeSignal, build_action_plan
-from aros_mvp.plugins.rankers import EvidenceRanker, TopologyRanker
+from aros_mvp.plugins.rankers import EvidenceRanker, ExplainedAwayRanker, TopologyRanker
 from aros_mvp.plugins.robust_deviation import RobustDeviationScorer, deviation
 from aros_mvp.plugins.threshold import ThresholdScorer
 from aros_mvp.profile import MetricSpec, Profile, metrics_from_settings
@@ -94,7 +94,7 @@ def test_loader_fails_closed():
 
 def test_builtin_plugins_use_entry_points():
     names = {p["name"] for p in em.available_plugins()}
-    assert {"threshold", "robust-deviation", "topology", "evidence-only", "temporal", "prometheus-kubernetes"} <= names
+    assert {"threshold", "robust-deviation", "topology", "explained-away", "evidence-only", "temporal", "prometheus-kubernetes"} <= names
     connector = em.load_plugin("prometheus-kubernetes", {"kubernetes_url": "https://k", "prometheus_url": "https://p"}, requires=("topology",))
     assert isinstance(connector, PrometheusKubernetesConnector)
 
@@ -210,7 +210,7 @@ def test_example_config_is_valid(tmp_path):
                        .replace('kubernetes_ca_file = ', '# '), encoding="utf-8")
     p = pl.load_pipeline(example)
     assert p.describe().keys() == {"connector", "scorer", "ranker"} and set(p.plugins["scorer"].metrics) == {"latency_ms", "error_rate", "cpu_utilization"}
-    assert p.plugins["scorer"].metrics["latency_ms"].full_scale == 300
+    assert p.plugins["scorer"].metrics["latency_ms"].relative_to == "latency_normal_ms"
 
 def test_command_line(installed, tmp_path, capsys):
     installed("broker", lambda: Broker()); path = tmp_path / "a.toml"
@@ -225,7 +225,7 @@ def test_command_line(installed, tmp_path, capsys):
 
 # --- testkit
 
-@pytest.mark.parametrize("build", [Broker, ThresholdScorer, RobustDeviationScorer, TopologyRanker, EvidenceRanker])
+@pytest.mark.parametrize("build", [Broker, ThresholdScorer, RobustDeviationScorer, TopologyRanker, ExplainedAwayRanker, EvidenceRanker])
 def test_testkit_accepts_conforming_plugins(build):
     plugin = build(); assert check_plugin(plugin, CONTEXT) == plugin.manifest.capabilities
 
@@ -246,3 +246,66 @@ def test_testkit_catches_faults_and_never_acts():
     class Ghost(Broker):
         def dependencies(self, c, r): return [Dependency("orders", "ghost", "x", "t")]
     with pytest.raises(ValueError, match="unknown endpoint"): check_plugin(Ghost(), CONTEXT)
+
+# --- size-independent ranking and per-resource scales
+
+def _star(dependents):
+    """A hub used by many resources, and a real fault that nothing depends on."""
+    nodes = [NodeSignal("hub", "api", .6), NodeSignal("fault", "api", 1.0), *(NodeSignal(f"d{i}", "api", .5) for i in range(dependents))]
+    return nodes, [("hub", f"d{i}") for i in range(dependents)]
+
+@pytest.mark.parametrize("dependents", [1, 10, 200])
+def test_explained_away_does_not_depend_on_system_size(dependents):
+    ranked = ExplainedAwayRanker().rank(CONTEXT, *_star(dependents))
+    scores = {r["node_id"]: r["score"] for r in ranked}
+    assert ranked[0]["node_id"] == "fault" and scores["hub"] == .6 and scores["d0"] == .25
+
+def test_v09_bonus_grows_with_system_size():
+    assert TopologyRanker().rank(CONTEXT, *_star(1))[0]["node_id"] == "fault"
+    assert TopologyRanker().rank(CONTEXT, *_star(200))[0]["node_id"] == "hub"  # the flaw this ranker avoids
+
+def test_explained_away_follows_a_chain_to_its_source():
+    nodes = [NodeSignal("web", "api", .9), NodeSignal("cart", "api", .85), NodeSignal("db", "database", .8)]
+    ranked = ExplainedAwayRanker().rank(CONTEXT, nodes, [("db", "cart"), ("cart", "web")])
+    assert ranked[0] == {"node_id": "db", "score": .8, "local_pressure": .8, "explained_by": None}
+    assert ranked[-1]["explained_by"] in {"db", "cart"}
+
+def test_explained_away_ignores_healthy_dependencies_cycles_and_self_links():
+    nodes = [NodeSignal("a", "api", .9), NodeSignal("b", "api", .2)]
+    assert ExplainedAwayRanker().rank(CONTEXT, nodes, [("b", "a"), ("a", "b"), ("a", "a")])[0]["score"] == .9
+
+@pytest.mark.parametrize("bad", [{"discount": 1.1}, {"discount": -1}, {"typo": 1}, {"discount": True}])
+def test_explained_away_rejects_bad_settings(bad):
+    with pytest.raises(ValueError): ExplainedAwayRanker(bad)
+
+RELATIVE = {"latency_ms": {"full_scale": 10, "relative_to": "latency_normal_ms"}}
+
+def _latency(**values):
+    resources = [Resource(r, "service", r, "x", "t", "e") for r in values]
+    return resources, [Telemetry(r, m, v, "ms", NOW, "x", "t") for r, pair in values.items()
+                       for m, v in zip(("latency_ms", "latency_normal_ms"), pair) if v is not None]
+
+def test_relative_scale_sees_a_fast_service_slow_down():
+    resources, samples = _latency(fast=(16.5, 3), slow=(900, 900), quicker=(10, 50))
+    scores = ThresholdScorer({"metrics": RELATIVE}).score(CONTEXT, resources, samples)
+    assert scores.pressures == {"fast": .5, "slow": 0, "quicker": 0}
+    assert scores.metrics["fast"] == {"latency_ms": 16.5, "latency_normal_ms": 3}
+    fixed = ThresholdScorer({"metrics": {"latency_ms": {"full_scale": 5400}}}).score(CONTEXT, resources, [s for s in samples if s.metric == "latency_ms"])
+    assert fixed.pressures["fast"] < fixed.pressures["slow"]  # one scale for all gets this backwards
+
+def test_relative_scale_floor_missing_and_invalid_normals():
+    scorer = ThresholdScorer({"metrics": RELATIVE})
+    assert scorer.score(CONTEXT, *_latency(a=(2, .1))).pressures["a"] == pytest.approx(1 / 9, abs=1e-6)
+    assert scorer.score(CONTEXT, *_latency(a=(2, None))).excluded == {"a": ["latency_normal_ms"]}
+    with pytest.raises(ValueError, match="normal value"): scorer.score(CONTEXT, *_latency(a=(2, float("nan"))))
+    resources, samples = _latency(a=(2, 1))
+    with pytest.raises(ValueError, match="duplicate"): scorer.score(CONTEXT, resources, samples + samples[1:])
+    optional = {"latency_ms": {**RELATIVE["latency_ms"], "required": False}, "error_rate": {}}
+    resources, samples = _latency(a=(99, None))
+    result = ThresholdScorer({"metrics": optional}).score(CONTEXT, resources, samples + [Telemetry("a", "error_rate", .05, "u", NOW, "x", "t")])
+    assert result.pressures == {"a": .5}  # an unscalable optional metric is skipped, not guessed
+
+@pytest.mark.parametrize("bad", [{"full_scale": 1, "relative_to": "n"}, {"full_scale": 10, "relative_to": ""}, {"full_scale": 10, "relative_to": "latency_ms"},
+                                 {"full_scale": 10, "relative_to": "n", "minimum_normal": 0}])
+def test_invalid_relative_settings_rejected(bad):
+    with pytest.raises(ValueError): ThresholdScorer({"metrics": {"latency_ms": bad}})

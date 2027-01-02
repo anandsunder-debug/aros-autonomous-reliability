@@ -27,14 +27,15 @@ Plugins must not modify their inputs. Output is validated, and a bad result stop
 | prometheus-kubernetes | connector | Read-only discovery and instant metrics |
 | threshold | scorer (default) | Each metric against a fixed full-scale value |
 | robust-deviation | scorer | Each metric against its own recent history |
-| topology | ranker (default) | v0.9 topology ranking, adjustable weights |
+| topology | ranker (default) | v0.9 topology ranking, adjustable weights. Its bonus grows with system size and did harm on a 68-component system |
+| explained-away | ranker | Discounts a resource whose dependency is also affected. Does not depend on system size; not yet confirmed on unseen data |
 | evidence-only | ranker | Local pressure only; the baseline topology has to beat |
 | temporal | gate | Baseline plus persistence; needs the `temporal` extra |
 
 Scorer pressures are not interchangeable: `threshold` is 0 to 1, `robust-deviation` is log-scaled and can exceed 1. Review `minimum_pressure` and gate thresholds when switching. `robust-deviation` and `temporal` keep their state in memory, so use `aros run --cycles 0` with connectors that return only the latest sample.
 
 ### Your own metrics, resource types and actions
-A connector can publish `profile = Profile(metrics, kinds, actions)`. Each `MetricSpec` gives the value that means pressure 1 (`full_scale`), whether it is required, and whether it is a symptom or only corroborating. Higher must mean worse. The config file can override metrics, `[kinds]` and `[actions]`.
+A connector can publish `profile = Profile(metrics, kinds, actions)`. Each `MetricSpec` gives the value that means pressure 1 (`full_scale`), whether it is required, and whether it is a symptom or only corroborating. With `relative_to`, the value is judged against each resource's own normal, and `full_scale` means times normal. Higher must mean worse. The config file can override metrics, `[kinds]` and `[actions]`.
 
 ### Test your plugin
     from aros_mvp.testkit import check_plugin

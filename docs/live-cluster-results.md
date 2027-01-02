@@ -62,5 +62,7 @@ Verdicts were recomputed from stored metrics. The replay matched all 42 live ver
 
 Average latency works across 200-400 ms, which is 4-8 times the slowest service's normal average of about 50 ms in the second run. A percentile works only near 200 ms. Self time is not needed here and needs an extra metric, so it is not recommended.
 
+**Later finding:** one scale for all services failed on Train Ticket, where normal speeds differ widely. Use a scale relative to each service instead; see [train-ticket-results.md](train-ticket-results.md).
+
 ## Limits
 One lab application, and the rule for choosing the scale was derived from these same runs. It needs checking on another application. Faults were large and lasted 40 seconds.

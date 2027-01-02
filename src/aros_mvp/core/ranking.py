@@ -1,4 +1,4 @@
-"""Deterministic root-cause ranking and bounded planning (v0.9 heuristic)."""
+"""Deterministic root-cause ranking and bounded planning."""
 from __future__ import annotations
 import math
 from .types import Action, NodeSignal
@@ -11,10 +11,7 @@ ACTION_BY_KIND = {
     "cache": "shift_cache_traffic",
 }
 
-def rank_root_causes(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_k: int = 5, *,
-                     propagation_weight: float = .08, reach_weight: float = .015,
-                     affected_threshold: float = .25) -> list[dict]:
-    """Rank telemetry-consistent root hypotheses; never consumes hidden root IDs."""
+def _check(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_k: int) -> None:
     if top_k < 1:
         raise ValueError("top_k must be positive")
     invalid = sorted(n.node_id for n in nodes if not math.isfinite(n.pressure))
@@ -23,6 +20,41 @@ def rank_root_causes(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_
     ids = {n.node_id for n in nodes}
     if any(a not in ids or b not in ids for a, b in edges):
         raise ValueError("edge references unknown node")
+
+def rank_explained_away(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_k: int = 5, *,
+                        discount: float = .5, affected_threshold: float = .25) -> list[dict]:
+    """Discount a resource when something it depends on is also affected.
+
+    score = pressure - discount * min(pressure, worst affected direct dependency).
+    Only the single worst dependency counts, so the correction never exceeds
+    ``discount * pressure``, however many resources the system has.
+    """
+    _check(nodes, edges, top_k)
+    if not 0 <= discount <= 1:
+        raise ValueError("discount must be between 0 and 1")
+    pressure = {n.node_id: n.pressure for n in nodes}
+    dependencies = {n.node_id: set() for n in nodes}
+    for source, target in edges:  # faults travel source -> target, so target depends on source
+        if source != target:
+            dependencies[target].add(source)
+    out = []
+    for n in nodes:
+        affected = [d for d in dependencies[n.node_id] if pressure[d] > affected_threshold]
+        worst = max(affected, key=lambda d: (pressure[d], d), default=None)
+        explained = 0.0 if worst is None else min(n.pressure, pressure[worst])
+        out.append({"node_id": n.node_id, "score": round(n.pressure - discount * explained, 6),
+                    "local_pressure": round(n.pressure, 6), "explained_by": worst})
+    return sorted(out, key=lambda x: (-x["score"], x["node_id"]))[:top_k]
+
+def rank_root_causes(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_k: int = 5, *,
+                     propagation_weight: float = .08, reach_weight: float = .015,
+                     affected_threshold: float = .25) -> list[dict]:
+    """v0.9 ranking: local pressure plus a bonus for every affected dependent.
+
+    The bonus grows with the number of resources. On the 68-component Train Ticket
+    system it ranked worse than local pressure alone; see docs/train-ticket-results.md.
+    """
+    _check(nodes, edges, top_k)
     downstream = {n.node_id: set() for n in nodes}
     for source, target in edges:
         downstream[source].add(target)

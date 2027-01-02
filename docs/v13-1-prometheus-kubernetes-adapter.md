@@ -21,11 +21,18 @@ Selector edges point at Services and Deployments, which usually have no metrics,
 OpenTelemetry service-graph metrics fit when their names match your Services: `call_graph_query = "rate(traces_service_graph_request_total[1m])"` with `call_source_label = "client"`.
 
 ### Choosing the latency query and scale
-- **Use average latency** (`rate(sum) / rate(count)`), not a percentile.
-- **Set `full_scale` to 4-8 times the normal average of your slowest service.** The default of 500 ms is too high for services that normally answer in tens of milliseconds.
-- An average can hide a problem that affects only a few requests. Keep your percentile alerts for that.
+**Correction (v0.19):** earlier guidance set one scale for all services, at 4-8 times the slowest service's normal average. That fails when services differ in speed. On Train Ticket it missed every fault in a service that normally answers in 3 ms.
 
-The evidence and its limits are in [live-cluster-results.md](live-cluster-results.md).
+- **Compare each service with its own normal.** Add a query for the normal value, and refer to it with `relative_to`:
+
+      latency_ms = { full_scale = 10, relative_to = "latency_normal_ms" }
+
+  `full_scale = 10` means ten times normal counts as fully unhealthy. Resources without a normal value are excluded and reported.
+- **Use a long window that ends before the recent past** for the normal value, for example `[6h] offset 30m`. A fault that lasts longer than the offset slowly becomes "normal".
+- **Use average latency** (`rate(sum) / rate(count)`), not a percentile. An average can hide a problem that affects few requests, so keep your percentile alerts.
+- Latency alone cannot see faults that only cause errors. Keep an error metric.
+
+The evidence is in [train-ticket-results.md](train-ticket-results.md) and [live-cluster-results.md](live-cluster-results.md).
 
 ### Labelling pod metrics
 With Prometheus pod discovery, one relabel rule adds the resource ID:
