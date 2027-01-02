@@ -4,7 +4,7 @@ This is a local test/simulation provider, not a production actuator or a MIG
 server extension. It models idempotent bounded actions and injectable failures.
 """
 from __future__ import annotations
-from .v09 import ActionReceipt
+from .core import ActionReceipt
 
 class MIGSimulationProvider:
     def __init__(self, state: dict[str, float], *, fail_targets: set[str] | None = None,

@@ -7,7 +7,7 @@ from __future__ import annotations
 import argparse, json, random, statistics
 from pathlib import Path
 from .v05 import build_topology, build_scenarios, observe
-from .v09 import NodeSignal, rank_root_causes
+from .core import NodeSignal, rank_root_causes
 
 def _topology(size: int, family: str):
     nodes, edges = build_topology(size)

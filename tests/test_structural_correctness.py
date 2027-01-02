@@ -1,4 +1,5 @@
 """Regression tests for Kubernetes mapping, fault direction, coverage and CPU pressure."""
+from datetime import datetime, timezone
 import json
 from urllib.parse import parse_qs, urlparse
 import pytest
@@ -91,7 +92,8 @@ def connector():
 
 def test_connector_cycle_end_to_end(tmp_path):
     store = RuntimeStore(tmp_path / "x.db")
-    result = run_connector_cycle(AROSRuntime(store), connector(), ConnectorContext("t", "e"))
+    result = run_connector_cycle(AROSRuntime(store), connector(), ConnectorContext("t", "e"),
+                                 now=datetime.fromtimestamp(1700000060, tz=timezone.utc))
     assert result["ranking"][0]["node_id"] == "k8s:pod:p1"
     assert result["decision"]["status"] == "ABSTAIN" and result["dispatch"]["status"] == "NOT_DISPATCHED"
     assert set(result["normalization"]["excluded"]) == {"k8s:deployment:d", "k8s:node:w"}
