@@ -206,7 +206,8 @@ def test_example_config_is_valid(tmp_path):
     example.write_text(text, encoding="utf-8")
     with pytest.raises(em.ExtensionLoadError, match="token_file"): pl.load_pipeline(example)  # a missing token file fails closed
     (tmp_path / "token").write_text("t")
-    example.write_text(text.replace("/var/run/secrets/kubernetes.io/serviceaccount/token", (tmp_path / "token").as_posix()), encoding="utf-8")
+    example.write_text(text.replace("/var/run/secrets/kubernetes.io/serviceaccount/token", (tmp_path / "token").as_posix())
+                       .replace('kubernetes_ca_file = ', '# '), encoding="utf-8")
     p = pl.load_pipeline(example)
     assert p.describe().keys() == {"connector", "scorer", "ranker"} and set(p.plugins["scorer"].metrics) == {"latency_ms", "error_rate", "cpu_utilization"}
 

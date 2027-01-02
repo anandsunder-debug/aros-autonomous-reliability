@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aros-autonomous-mvp"
-version = "0.17.0"
+version = "0.18.0"
 description = "Extensible, simulation-first Autonomous Reliability Operating System"
 requires-python = ">=3.10"
 dependencies = ["tomli>=2; python_version < '3.11'"]

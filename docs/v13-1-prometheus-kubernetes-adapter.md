@@ -6,10 +6,26 @@ Adds a real HTTP adapter for Kubernetes REST and Prometheus HTTP APIs using the 
 ## Configuration
 In a config file this connector is the plugin `prometheus-kubernetes`. These keys go under `[plugins.connector.settings]`.
 
-Configure kubernetes_url, prometheus_url, optional kubernetes_token_file and prometheus_token_file, namespaces, timeout_seconds, verify_tls, prometheus_queries, resource_id_label (default aros_resource_id), and metric_units. Token files are preferred. TLS verification is enabled by default; timeout is capped at 30 seconds.
+Configure kubernetes_url, prometheus_url, optional kubernetes_token_file and prometheus_token_file, namespaces, timeout_seconds, verify_tls, prometheus_queries, resource_id_label (default aros_resource_id), and metric_units. Token files are preferred. Token files are re-read on every request, because Kubernetes rotates them. Most clusters use a private certificate: set `kubernetes_ca_file` (and `prometheus_ca_file` if needed) instead of turning `verify_tls` off. TLS verification is enabled by default; timeout is capped at 30 seconds.
 
 ## Discovery and topology
 Discovers deployments, pods and services in configured namespaces, plus cluster nodes. It creates deployment-to-pod and service-to-pod edges only when Kubernetes label selectors match. These represent ownership/selection, not proven runtime request dependencies. It does not fabricate service-to-database or cross-service call edges.
+
+### Call edges
+Selector edges point at Services and Deployments, which usually have no metrics, so on their own they give the ranker nothing. Set `call_graph_query` to a client-side request metric to add pod-to-pod `calls` edges:
+
+- `call_source_label` (default: `resource_id_label`) names the caller, as a resource ID or a Service name.
+- `call_target_label` (default: `server`) names the called Service: `db`, `db.namespace` or a full cluster DNS name.
+- A Service stands for the pods it selects. Unknown or ambiguous names are dropped.
+
+OpenTelemetry service-graph metrics fit when their names match your Services: `call_graph_query = "rate(traces_service_graph_request_total[1m])"` with `call_source_label = "client"`.
+
+### Labelling pod metrics
+With Prometheus pod discovery, one relabel rule adds the resource ID:
+
+    - source_labels: [__meta_kubernetes_pod_uid]
+      target_label: aros_resource_id
+      replacement: "k8s:pod:$1"
 
 ## Telemetry
 Prometheus instant-vector queries are explicitly configured. A series is attached only when its configured resource_id_label matches a discovered resource ID. Unmatched series are discarded rather than guessed. Metric names, units and PromQL are user-configured. Malformed and non-finite samples are ignored.
@@ -20,4 +36,4 @@ Prometheus instant-vector queries are explicitly configured. A series is attache
 - No dynamic plugin loading, secret-manager integration, retries, watch stream, pagination, distributed polling or production action provider.
 - RBAC failures fail the snapshot; partial discovery is not silently reported as complete.
 - Adapter exposes normalized resources, telemetry and topology; `connector_cycle.run_connector_cycle` maps them into NodeSignal and runs one observe-only runtime cycle. Scheduling remains external.
-- CI uses deterministic HTTP fixtures. It proves protocol/normalization behavior, not connectivity to a user's cluster.
+- CI uses deterministic HTTP fixtures. A manual run on a real single-node cluster is described in [live-cluster-results.md](live-cluster-results.md).
