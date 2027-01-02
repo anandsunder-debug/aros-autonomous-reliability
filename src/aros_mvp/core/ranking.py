@@ -11,7 +11,9 @@ ACTION_BY_KIND = {
     "cache": "shift_cache_traffic",
 }
 
-def rank_root_causes(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_k: int = 5) -> list[dict]:
+def rank_root_causes(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_k: int = 5, *,
+                     propagation_weight: float = .08, reach_weight: float = .015,
+                     affected_threshold: float = .25) -> list[dict]:
     """Rank telemetry-consistent root hypotheses; never consumes hidden root IDs."""
     if top_k < 1:
         raise ValueError("top_k must be positive")
@@ -35,28 +37,36 @@ def rank_root_causes(nodes: list[NodeSignal], edges: list[tuple[str, str]], top_
         downstream[node.node_id] = seen
     out = []
     for n in nodes:
-        affected = [x for x in downstream[n.node_id] if next(y for y in nodes if y.node_id == x).pressure > .25]
+        affected = [x for x in downstream[n.node_id] if next(y for y in nodes if y.node_id == x).pressure > affected_threshold]
         propagation = sum(next(y for y in nodes if y.node_id == x).pressure for x in affected)
         # Local pressure dominates; downstream consistency and reach break ties.
-        score = n.pressure + .08 * propagation + .015 * len(affected)
+        score = n.pressure + propagation_weight * propagation + reach_weight * len(affected)
         out.append({"node_id": n.node_id, "score": round(score, 6),
                     "local_pressure": round(n.pressure, 6),
                     "affected_downstream": len(affected)})
     return sorted(out, key=lambda x: (-x["score"], x["node_id"]))[:top_k]
 
 def build_action_plan(nodes: list[NodeSignal], edges: list[tuple[str, str]],
-                      max_actions: int = 2, pressure_threshold: float = .55) -> dict:
-    """Build a deterministic, bounded, non-duplicate intervention plan."""
+                      max_actions: int = 2, pressure_threshold: float = .55, *,
+                      ranked: list[dict] | None = None, actions: dict[str, str] | None = None,
+                      eligible: set[str] | None = None) -> dict:
+    """Build a deterministic, bounded, non-duplicate intervention plan.
+
+    ``ranked`` replaces the built-in ranking, ``actions`` maps kinds to action names,
+    and ``eligible`` limits targets to resources that passed a gate.
+    """
     if not 1 <= max_actions <= 3:
         raise ValueError("max_actions must be between 1 and 3")
-    ranked = rank_root_causes(nodes, edges, top_k=len(nodes))
+    if ranked is None:
+        ranked = rank_root_causes(nodes, edges, top_k=len(nodes))
+    actions = ACTION_BY_KIND if actions is None else actions
     by_id = {n.node_id: n for n in nodes}
     candidates = []
     for item in ranked:
         n = by_id[item["node_id"]]
-        if n.pressure < pressure_threshold:
+        if n.pressure < pressure_threshold or (eligible is not None and n.node_id not in eligible):
             continue
-        action = ACTION_BY_KIND.get(n.kind)
+        action = actions.get(n.kind)
         if action is None:
             continue
         # Conservative pressure relief estimate; deliberately not called causal.

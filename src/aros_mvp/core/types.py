@@ -1,15 +1,17 @@
 """Shared value types."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class NodeSignal:
     node_id: str
     kind: str
     pressure: float
-    latency_ms: float
-    error_rate: float
-    queue_depth: int
+    # None means the metric was not observed. Ranking and planning use only `pressure`.
+    latency_ms: float | None = None
+    error_rate: float | None = None
+    queue_depth: int | None = None
+    metrics: dict[str, float] = field(default_factory=dict, hash=False)  # evidence only
 
 @dataclass(frozen=True)
 class Action:

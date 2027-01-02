@@ -1,4 +1,4 @@
-"""One plugin contract for actions and verification.
+"""Contracts between the runtime and plugins.
 
 Plugins (objects with a ConnectorManifest as ``.manifest``) implement
 ``execute(context, action)`` and ``verify(context, receipts)``. ``action`` carries
@@ -9,8 +9,9 @@ Objects without a manifest keep the older direct form: ``execute(action, key)`` 
 """
 from __future__ import annotations
 from dataclasses import replace
+import math
 from typing import Any, Protocol
-from .connectors import ConnectorContext, ConnectorManifest
+from .connectors import CAPABILITY_METHODS, ConnectorContext, ConnectorManifest
 
 class DirectActionProvider(Protocol):
     def execute(self, action: dict, idempotency_key: str) -> Any: ...
@@ -47,6 +48,26 @@ def bind_action_provider(provider, context: ConnectorContext | None, cycle_id: s
     """Return an object with the direct form, adapting a plugin when given one."""
     if provider is None or not _is_plugin(provider, "actions", "execute"): return provider
     return _PluginActions(provider, _scoped(context, cycle_id))
+
+def check_capability(plugin, capability: str) -> None:
+    """Require a manifest that declares the capability and a matching method."""
+    if not _is_plugin(plugin, capability, CAPABILITY_METHODS[capability]):
+        raise TypeError(f"a {capability} plugin must expose a ConnectorManifest as .manifest")
+
+def validate_ranking(ranked: Any, node_ids: set[str]) -> list[dict]:
+    """Check plugin output: known, unique nodes with finite scores, highest first."""
+    if not isinstance(ranked, list) or not all(isinstance(r, dict) and "node_id" in r and "score" in r for r in ranked):
+        raise ValueError("ranker must return a list of dicts with node_id and score")
+    ids = [r["node_id"] for r in ranked]
+    if len(set(ids)) != len(ids) or not set(ids) <= node_ids: raise ValueError("ranking has duplicate or unknown nodes")
+    scores = [r["score"] for r in ranked]
+    if not all(isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(s) for s in scores):
+        raise ValueError("ranking scores must be finite numbers")
+    if any(a < b for a, b in zip(scores, scores[1:])): raise ValueError("ranking must be sorted by descending score")
+    return ranked
+
+def rank_with(ranker, context: ConnectorContext | None, cycle_id: str, nodes: list, edges: list) -> list[dict]:
+    return validate_ranking(ranker.rank(_scoped(context, cycle_id), list(nodes), list(edges)), {n.node_id for n in nodes})
 
 def bind_verifier(verifier, context: ConnectorContext | None, cycle_id: str):
     if verifier is None or not _is_plugin(verifier, "verification", "verify"): return verifier

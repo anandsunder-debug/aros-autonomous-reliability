@@ -4,6 +4,8 @@
 Adds a real HTTP adapter for Kubernetes REST and Prometheus HTTP APIs using the Python standard library. It is read-only: no Kubernetes write endpoints, workload mutations, or remediation calls exist.
 
 ## Configuration
+In a config file this connector is the plugin `prometheus-kubernetes`. These keys go under `[plugins.connector.settings]`.
+
 Configure kubernetes_url, prometheus_url, optional kubernetes_token_file and prometheus_token_file, namespaces, timeout_seconds, verify_tls, prometheus_queries, resource_id_label (default aros_resource_id), and metric_units. Token files are preferred. TLS verification is enabled by default; timeout is capped at 30 seconds.
 
 ## Discovery and topology

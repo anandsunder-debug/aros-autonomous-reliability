@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import uuid
 from .connectors import ConnectorContext
-from .contracts import DirectVerifier as IndependentVerifier, bind_action_provider, bind_verifier
+from .contracts import DirectVerifier as IndependentVerifier, bind_action_provider, bind_verifier, check_capability, rank_with
 from .core import NodeSignal, build_action_plan, execute_plan
 from .evidence import RuntimeStore
 
@@ -25,7 +25,11 @@ class RuntimePolicy:
 
 class AROSRuntime:
     """One-cycle orchestrator; adapters and scheduling remain external."""
-    def __init__(self, store: RuntimeStore, policy: RuntimePolicy | None = None, verifier=None):
+    def __init__(self, store: RuntimeStore, policy: RuntimePolicy | None = None, verifier=None,
+                 *, ranker=None, actions: dict[str, str] | None = None):
+        """``ranker`` is an optional ranking plugin; ``actions`` maps kinds to action names."""
+        if ranker is not None: check_capability(ranker, "ranking")
+        self.ranker = ranker; self.actions = actions
         self.store = store; self.policy = policy or RuntimePolicy(); self.verifier = verifier
 
     def _decide(self, plan: dict, has_provider: bool) -> dict:
@@ -40,6 +44,7 @@ class AROSRuntime:
         return {"status": "PLAN_READY" if selected else "ABSTAIN", "reason": reason, "score_margin": round(margin, 6),
                 "policy": {"mode": policy.mode, "max_actions": policy.max_actions, "minimum_pressure": policy.minimum_pressure,
                            "minimum_score_margin": policy.minimum_score_margin, "allowed_actions": sorted(policy.allowed_actions)},
+                "proposed_actions": plan["actions"],  # advisory; only "actions" are dispatched
                 "actions": selected}
 
     @staticmethod
@@ -59,7 +64,8 @@ class AROSRuntime:
         self.store.append(cycle_id, "cycle_failed", {"stage": stage, "error": type(exc).__name__})
 
     def run_cycle(self, nodes: list[NodeSignal], edges: list[tuple[str, str]], provider=None,
-                  cycle_id: str | None = None, *, context: ConnectorContext | None = None) -> dict:
+                  cycle_id: str | None = None, *, context: ConnectorContext | None = None,
+                  eligible: set[str] | None = None) -> dict:
         if not nodes: raise ValueError("at least one telemetry node is required")
         cycle_id = cycle_id or str(uuid.uuid4())
         stage = "contracts"
@@ -71,7 +77,9 @@ class AROSRuntime:
             topology = {"nodes": [n.node_id for n in nodes], "edges": edges}
             self.store.append(cycle_id, "topology_observed", topology)
             self.store.append(cycle_id, "telemetry_observed", {"nodes": [asdict(n) for n in nodes]})
-            plan = build_action_plan(nodes, edges, max_actions=self.policy.max_actions, pressure_threshold=self.policy.minimum_pressure)
+            ranked = None if self.ranker is None else rank_with(self.ranker, context, cycle_id, nodes, edges)
+            plan = build_action_plan(nodes, edges, max_actions=self.policy.max_actions, pressure_threshold=self.policy.minimum_pressure,
+                                     ranked=ranked, actions=self.actions, eligible=eligible)
             decision = self._decide(plan, actions is not None)
             self.store.append(cycle_id, "decision_recorded", decision)
             stage = "dispatch"

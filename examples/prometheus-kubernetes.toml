@@ -1,0 +1,52 @@
+# Observe-only: AROS reads, ranks and records. It never acts on your cluster.
+# Check:  aros check --config examples/prometheus-kubernetes.toml
+# Run:    aros run --config examples/prometheus-kubernetes.toml --cycles 0 --interval 60
+version = 1
+store = "aros-evidence.db"   # relative to this file
+
+[context]
+tenant_id = "my-team"
+environment = "staging"
+
+[policy]
+minimum_pressure = 0.75
+minimum_score_margin = 0.15
+
+[cycle]
+max_age_seconds = 300
+
+[plugins.connector]
+name = "prometheus-kubernetes"
+[plugins.connector.settings]
+kubernetes_url = "https://kubernetes.default.svc"
+prometheus_url = "https://prometheus.example"
+kubernetes_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"  # use files, never inline tokens
+namespaces = ["default"]
+# Each series needs a label holding the AROS resource ID, e.g. "k8s:pod:<uid>".
+resource_id_label = "aros_resource_id"
+[plugins.connector.settings.prometheus_queries]
+latency_ms = "my_latency_p95_ms"
+error_rate = "my_error_ratio"
+cpu_utilization = "my_cpu_ratio"
+
+# List only the metrics you have. Known names keep their defaults.
+[plugins.scorer]
+name = "threshold"           # or "robust-deviation", which learns each service's own normal
+[plugins.scorer.settings.metrics]
+latency_ms = { full_scale = 500 }
+error_rate = {}
+cpu_utilization = { required = false }
+
+[plugins.ranker]
+name = "topology"            # or "evidence-only"
+
+# Optional. Needs: pip install "aros-autonomous-mvp[temporal]"
+# [plugins.gate]
+# name = "temporal"
+# settings = { threshold = 0.45, required = 10, window = 12 }
+
+# Optional: map your own resource types and proposed actions.
+# [kinds]
+# queue = "broker"
+# [actions]
+# broker = "add_consumer"

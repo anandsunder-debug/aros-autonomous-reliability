@@ -6,6 +6,13 @@ from typing import Any, Protocol, runtime_checkable
 
 CONNECTOR_API_VERSION = "1.0"
 
+# Every plugin type and the method it must provide.
+CAPABILITY_METHODS = {
+    "discovery": "discover", "telemetry": "collect", "topology": "dependencies",
+    "actions": "execute", "verification": "verify",
+    "scoring": "score", "ranking": "rank", "gating": "update",
+}
+
 @dataclass(frozen=True)
 class ConnectorManifest:
     name: str
@@ -19,7 +26,7 @@ class ConnectorManifest:
             raise ValueError("connector name and version are required")
         if self.api_version != CONNECTOR_API_VERSION:
             raise ValueError(f"unsupported connector API version: {self.api_version}")
-        unknown = self.capabilities - {"discovery", "telemetry", "topology", "actions", "verification"}
+        unknown = self.capabilities - CAPABILITY_METHODS.keys()
         if unknown:
             raise ValueError(f"unknown connector capabilities: {sorted(unknown)}")
 
